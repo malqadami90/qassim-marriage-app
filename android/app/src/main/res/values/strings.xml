@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">مكتب القصيم للزواج</string>
+    <string name="title_activity_main">مكتب القصيم للزواج</string>
+    <string name="package_name">sa.qassim.marriageoffice</string>
+    <string name="custom_url_scheme">sa.qassim.marriageoffice</string>
+</resources>
