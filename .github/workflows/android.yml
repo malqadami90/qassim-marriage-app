@@ -1,5 +1,6 @@
 name: Build Android APK
 on: { workflow_dispatch: {}, push: { branches: [main] } }
+permissions: { contents: write }
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -16,3 +17,9 @@ jobs:
       - run: cd android && chmod +x gradlew && ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4
         with: { name: qassim-marriage-office-apk, path: android/app/build/outputs/apk/debug/app-debug.apk }
+      - name: Publish release
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk qassim-marriage-office.apk
+          gh release delete v1.0 --yes --cleanup-tag || true
+          gh release create v1.0 qassim-marriage-office.apk --title "مكتب القصيم للزواج - APK" --notes "نسخة تجريبية (Debug APK)"
