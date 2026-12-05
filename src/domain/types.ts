@@ -34,8 +34,8 @@ export interface Profile {
   bio: string;
   wanted: string;
   preferredCities: string[];
-  guardianName?: string;
-  guardianPhone?: string;
+  country?: string; workNature?: string; height?: string; weight?: string; skin?: string; beauty?: string;
+  tribeName?: string; acceptsPolygamy?: string; hasChildren?: string; childrenCount?: string; mediatorId?: string;
 }
 
 export interface Office {
@@ -69,6 +69,8 @@ export interface Offer {
   tags: string[];
   isNew?: boolean;
   linkedUserId?: string;
+  country?: string; height?: string; weight?: string; skin?: string; beauty?: string; tribeName?: string;
+  acceptsPolygamy?: string; hasChildren?: string; childrenCount?: string;
   score?: number;
   status: 'active' | 'hidden' | 'married';
   createdAt: number;
@@ -113,6 +115,20 @@ export interface Coordination {
   createdAt: number;
   updatedAt: number;
   note?: string;
+  womanConfirmedAt?: number;   // موافقة الفتاة النهائية (تؤكدها المنسقة بعد التواصل معها)
+  termsAcceptedAt?: number;    // إقرار الرجل بالشروط
+  formSubmittedAt?: number;    // تعبئة نموذج بيانات الزواج
+  dataSharedAt?: number;       // مشاركة البيانات مع الفتاة
+  form?: MarriageForm;
+}
+
+export interface MarriageForm {
+  fullName: string; birthYear: string; address: string; job: string; tribe: string; clan: string;
+  age: string; height: string; weight: string; skin: string; smoking: string; marital: string; children: string;
+  education: string; income: string; health: string; healthNote: string;
+  wAgeFrom: string; wAgeTo: string; wSkin: string; wHeight: string; wWeight: string; wDivorcedWithKids: string;
+  wNationality: string; wWorks: string; wCity: string; wTribal: string; wLegalView: string; wWantsKids: string;
+  housing: string; wEducation: string; signature: string; idPhoto?: string;
 }
 
 export interface CoordLog {
@@ -182,8 +198,8 @@ export interface Draft {
   bio: string;
   wanted: string;
   preferredCities: string[];
-  guardianName: string;
-  guardianPhone: string;
+  country: string; height: string; weight: string; skin: string; beauty: string; tribeName: string;
+  acceptsPolygamy: string; hasChildren: string; childrenCount: string; mediatorId: string;
   terms: boolean;
   packageId: 'regular' | 'women';
   payMethod: 'mada' | 'applepay' | 'card';

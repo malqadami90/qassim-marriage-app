@@ -4,9 +4,9 @@ const DAY = 86400000;
 const T0 = new Date('2026-12-01T09:00:00+03:00').getTime();
 
 export const emptyDraft = (): Draft => ({
-  gender: 'man', fullName: '', phone: '', password: '', city: 'بريدة', age: '', marital: 'أعزب',
-  nationality: 'سعودي', tribe: 'قبيلي', education: 'بكالوريوس', job: '', housing: 'مسكن مستقل', bio: '',
-  wanted: '', preferredCities: ['كل مدن القصيم'], guardianName: '', guardianPhone: '', terms: false,
+  gender: 'man', fullName: '', phone: '', password: '', city: 'بريدة', age: '', marital: '',
+  nationality: 'سعودي', tribe: '', education: '', job: '', housing: '', bio: '',
+  wanted: '', preferredCities: ['كل مدن القصيم'], country: 'السعودية', height: '', weight: '', skin: '', beauty: '', tribeName: '', acceptsPolygamy: '', hasChildren: 'لا', childrenCount: '', mediatorId: '', terms: false,
   packageId: 'regular', payMethod: 'mada',
 });
 
@@ -29,17 +29,17 @@ const users: User[] = [
   mk({
     id: 'u_man', role: 'man', phone: '500000001', fullName: 'عبدالله الراشد', city: 'بريدة', packageId: 'regular',
     subscriptionNumber: 'QAS-2026-017', subscriptionExpiry: T0 + 200 * DAY, demo: true,
-    profile: { age: 32, marital: 'أعزب', nationality: 'سعودي', tribe: 'قبيلي', education: 'دبلوم تقني', job: 'موظف قطاع خاص', housing: 'مسكن مستقل',
+    profile: { age: 32, marital: 'غير متزوج', nationality: 'سعودي', tribe: 'قبيلي', education: 'دبلوم تقني', job: 'موظف قطاع خاص', housing: 'مسكن مستقل',
       bio: 'موظف بشركة ببريدة، محافظ على الصلاة وغير مدخن.', wanted: 'فتاة خلوقة من أسر القصيم الكريمة، عزباء أو مطلقة بدون أطفال، تقدر الحياة الأسرية.',
-      preferredCities: ['كل مدن القصيم'], guardianName: 'راشد الراشد', guardianPhone: '500000091' },
+      preferredCities: ['كل مدن القصيم'] },
   }),
   mk({
     id: 'u_woman', role: 'woman', phone: '500000002', fullName: 'نورة العتيبي', city: 'بريدة', packageId: 'women',
     subscriptionNumber: 'QAS-2026-033', subscriptionExpiry: T0 + 180 * DAY, demo: true,
     profile: { age: 30, marital: 'مطلقة', nationality: 'سعودية', tribe: 'قبيلية', education: 'بكالوريوس', job: 'أخصائية بمستشفى', housing: 'مع الأسرة',
       bio: 'أخصائية بمستشفى حكومي بالقصيم، مطلقة بدون أطفال، تقيم مع أسرتها الكريمة.',
-      wanted: 'قبيلي نهاية اسمه عائلة، مطلق أو أعزب ويفضل بدون أطفال، عمره بين 30-36، سليم ومحافظ على الصلاة ومستقر.',
-      preferredCities: ['بريدة', 'عنيزة'], guardianName: 'سعد العتيبي', guardianPhone: '500000092' },
+      wanted: 'قبيلي نهاية اسمه عائلة، مطلق أو غير متزوج ويفضل بدون أطفال، عمره بين 30-36، سليم ومحافظ على الصلاة ومستقر.',
+      preferredCities: ['بريدة', 'عنيزة'] },
   }),
   mk({ id: 'c1', role: 'coordinator', phone: '500000003', fullName: 'أم صالح', city: 'بريدة', officeId: 'o1', demo: true }),
   mk({ id: 'c2', role: 'coordinator', phone: '500000004', fullName: 'أبو فهد', city: 'عنيزة', officeId: 'o2', demo: true }),
@@ -54,11 +54,11 @@ const users: User[] = [
     id: 'u_man2', role: 'man', phone: '500000008', fullName: 'تركي القحطاني', city: 'عنيزة', packageId: 'regular',
     subscriptionNumber: 'QAS-2026-029', subscriptionExpiry: T0 + 150 * DAY,
     profile: { age: 34, marital: 'مطلق', nationality: 'سعودي', tribe: 'قبيلي', education: 'بكالوريوس', job: 'ضابط', housing: 'شقة ملك',
-      bio: 'ضابط، مطلق بدون أطفال، محافظ على الصلاة، لديه شقة ملك.', wanted: 'امرأة متدينة وهادئة، مطلقة أو عزباء، من أسرة كريمة.', preferredCities: ['بريدة', 'عنيزة'], guardianName: 'ناصر القحطاني' },
+      bio: 'ضابط، مطلق بدون أطفال، محافظ على الصلاة، لديه شقة ملك.', wanted: 'امرأة متدينة وهادئة، مطلقة أو عزباء، من أسرة كريمة.', preferredCities: ['بريدة', 'عنيزة'] },
   }),
   mk({
     id: 'u_new', role: 'man', phone: '500000006', fullName: 'سلمان الحربي', city: 'عنيزة', status: 'draft', payStatus: 'unpaid', demo: true,
-    profile: { age: 29, marital: 'أعزب', nationality: 'سعودي', tribe: 'قبيلي', education: 'بكالوريوس', job: 'مهندس', housing: 'مع الأسرة',
+    profile: { age: 29, marital: 'غير متزوج', nationality: 'سعودي', tribe: 'قبيلي', education: 'بكالوريوس', job: 'مهندس', housing: 'مع الأسرة',
       bio: 'مهندس مدني، هادئ الطباع، يبحث عن الاستقرار.', wanted: 'فتاة متدينة من أسرة كريمة.', preferredCities: ['كل مدن القصيم'] },
   }),
   mk({
@@ -79,7 +79,7 @@ const wJobs = ['معلمة', 'طبيبة أسنان', 'موظفة حكومية',
 const mJobs = ['موظف حكومي', 'معلم', 'مهندس', 'ضابط', 'موظف قطاع خاص', 'طبيب', 'محاسب', 'أعمال حرة'];
 const cities = ['بريدة', 'عنيزة', 'الرس', 'البكيرية', 'القصيم'];
 const wMar = ['عزباء', 'مطلقة', 'أرملة'];
-const mMar = ['أعزب', 'مطلق', 'متزوج', 'أرمل'];
+const mMar = ['غير متزوج', 'مطلق', 'متزوج', 'أرمل'];
 const edu = ['بكالوريوس', 'دبلوم تقني', 'ثانوي', 'ماجستير'];
 const housingW = ['مع أسرتها', 'مسكن مستقل'];
 const housingM = ['مسكن مستقل', 'شقة ملك', 'مع الأسرة', 'إيجار'];
@@ -116,13 +116,13 @@ const named: Offer[] = [
     bio: 'معلمة، مطلقة، تقيم مع أسرتها الكريمة، ملتزمة وهادئة الطباع.', wanted: 'رجل صاحب دين وخلق، يقبل بمن لديها ظروف، مستقر وجاد.', tags: ['٣٢ سنة', 'مطلقة', 'معلمة', 'مع أسرتها'], isNew: true, status: 'active', createdAt: T0 - 1 * DAY, score: 91 },
   { id: 250, officeId: 'o1', gender: 'woman', headline: 'مطلقة قبيلية لا تقبل تعدد - القصيم', age: 30, marital: 'مطلقة', job: 'أخصائية بمستشفى', city: 'القصيم', nationality: 'سعودية', tribe: 'قبيلية', education: 'بكالوريوس', housing: 'مع الأسرة',
     bio: 'أخصائية بمستشفى حكومي بالقصيم، مطلقة بدون أطفال، تقيم مع أسرتها الكريمة.',
-    wanted: 'قبيلي نهاية اسمه عائلة، مطلق أو أعزب ويفضل بدون أطفال، عمره بين 30-36، سليم ومحافظ على الصلاة ومستقر.',
+    wanted: 'قبيلي نهاية اسمه عائلة، مطلق أو غير متزوج ويفضل بدون أطفال، عمره بين 30-36، سليم ومحافظ على الصلاة ومستقر.',
     tags: ['٣٠ سنة', 'مطلقة', 'أخصائية بمستشفى', 'بدون أطفال'], status: 'active', createdAt: T0 - 3 * DAY, linkedUserId: 'u_woman', score: 96 },
   { id: 150, officeId: 'o1', gender: 'man', headline: 'قبيلي متزوج - الرس', age: 38, marital: 'متزوج', job: 'معلم', city: 'الرس', nationality: 'سعودي', tribe: 'قبيلي', education: 'بكالوريوس', housing: 'مسكن مستقل',
     bio: 'معلم، متزوج، لديه مسكن مستقل، يبحث عن زوجة ثانية تقدّر الحياة الأسرية.', wanted: 'امرأة صاحبة دين وخلق، تقبل التعدد.', tags: ['٣٨ سنة', 'متزوج', 'معلم', 'مسكن مستقل'], isNew: true, status: 'active', createdAt: T0 - 1 * DAY, score: 84 },
-  { id: 151, officeId: 'o1', gender: 'man', headline: 'أعزب قبيلي - القصيم', age: 33, marital: 'أعزب', job: 'موظف', city: 'القصيم', nationality: 'سعودي', tribe: 'قبيلي', education: 'بكالوريوس', housing: 'شقة ملك',
-    bio: 'موظف، أعزب، قبيلي، محافظ على الصلاة وغير مدخن، لديه شقة ملك مستقلة.', wanted: 'فتاة خلوقة من أسر القصيم الكريمة، عزباء أو مطلقة بدون أطفال، تقدر الحياة الأسرية.',
-    tags: ['٣٣ سنة', 'أعزب', 'موظف', 'شقة ملك'], status: 'active', createdAt: T0 - 4 * DAY, score: 89 },
+  { id: 151, officeId: 'o1', gender: 'man', headline: 'غير متزوج قبيلي - القصيم', age: 33, marital: 'غير متزوج', job: 'موظف', city: 'القصيم', nationality: 'سعودي', tribe: 'قبيلي', education: 'بكالوريوس', housing: 'شقة ملك',
+    bio: 'موظف، غير متزوج، قبيلي، محافظ على الصلاة وغير مدخن، لديه شقة ملك مستقلة.', wanted: 'فتاة خلوقة من أسر القصيم الكريمة، عزباء أو مطلقة بدون أطفال، تقدر الحياة الأسرية.',
+    tags: ['٣٣ سنة', 'غير متزوج', 'موظف', 'شقة ملك'], status: 'active', createdAt: T0 - 4 * DAY, score: 89 },
 ];
 
 function buildOffers(): Offer[] {
@@ -142,6 +142,13 @@ function buildOffers(): Offer[] {
 
 export function makeSeed(): AppState {
   const offers = buildOffers();
+  const extra: Record<number, Partial<Offer>> = {
+    250: { height: '163', weight: '60', skin: 'بيضاء', beauty: '٨٠٪', country: 'السعودية', tribeName: 'العتيبي', acceptsPolygamy: 'لا', hasChildren: 'لا' },
+    223: { height: '160', weight: '58', skin: 'حنطية', beauty: '٧٠٪', country: 'السعودية', tribeName: 'الدوسري', acceptsPolygamy: 'نعم', hasChildren: 'لا' },
+    150: { height: '175', weight: '80', skin: 'قمحية', country: 'السعودية', hasChildren: 'لا' },
+    151: { height: '178', weight: '75', skin: 'بيضاء', country: 'السعودية', hasChildren: 'لا' },
+  };
+  offers.forEach((o) => { if (extra[o.id]) Object.assign(o, extra[o.id]); });
   const now = T0;
   const at = (d: number) => now - d * DAY;
   return {

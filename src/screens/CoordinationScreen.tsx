@@ -35,6 +35,18 @@ export function Coordination() {
                     <span className="p" style={{ fontWeight: cur || first ? 700 : 400 }}>{t}</span>
                   </div>);
               })}
+              {c.status === 'active' && c.stage >= 1 && (<>
+                <div className="divider" />
+                {([
+                  ['موافقة الفتاة النهائية', c.womanConfirmedAt],
+                  ['إقرارك بالشروط والأحكام', c.termsAcceptedAt],
+                  ['تعبئة نموذج بيانات الزواج', c.formSubmittedAt],
+                  ['مشاركة بياناتك مع الفتاة', c.dataSharedAt],
+                ] as [string, number | undefined][]).map(([t, v], i) => (
+                  <div className="tl" key={i}><span className={`dot ${v ? '' : 'off'}`}>{v ? <Icon n="check" s={14} /> : toArDigits(i + 1)}</span><span className="p">{t}</span></div>))}
+                {c.womanConfirmedAt && !c.formSubmittedAt && c.initiatorId === u.id && (
+                  <Link to={`/agreement/${c.id}`} className="btn"><Icon n="shield" /> {c.termsAcceptedAt ? 'أكمل نموذج بيانات الزواج' : 'اقرأ الشروط وأقرّ بها'}</Link>)}
+              </>)}
               {c.status === 'closed' && <p className="p">أُغلق الطلب. نسأل الله لك التوفيق فيما هو خير.</p>}
               {c.status !== 'closed' && !married && <Link to={`/chat/${c.id}`} className="btn3"><Icon n="chat" s={16} />&nbsp;مراسلة المنسقة</Link>}
             </div>
@@ -42,7 +54,7 @@ export function Coordination() {
         })}
         {!list.length && (
           <div className="empty"><span className="ic"><Icon n="headset" s={28} /></span><b>لا توجد طلبات تنسيق بعد</b>
-            <p className="p">اطلب مشاورة المنسقة من أي عرض، أو أبدِ اهتمامك وستنتقل الموافقة المبدئية إلى المنسقة تلقائيًا.</p>
+            <p className="p">أبدِ اهتمامك بعرض يناسبك، وبعد الموافقة المبدئية من الطرف الآخر ينتقل طلبك إلى المنسقة تلقائيًا ويصلك إشعار.</p>
             <Link to="/home" className="btn" style={{ width: 'auto', padding: '0 24px' }}>تصفّح العروض</Link></div>
         )}
       </div></div>

@@ -1,10 +1,14 @@
 import React, { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { registration, useStore, session, getState } from '../store';
-import { Chips, Field, PasswordInput, PhoneInput, Rings, TopBar, useToast, useUser, Icon } from '../ui/kit';
+import { Chips, Field, PasswordInput, PhoneInput, Rings, Select, TopBar, useToast, useUser, Icon } from '../ui/kit';
 import { toArDigits } from '../domain/rules';
 
-const CITIES = ['بريدة', 'عنيزة', 'الرس', 'البكيرية', 'المذنب', 'البدائع', 'القصيم'];
+const CITIES = ['بريدة', 'عنيزة', 'الرس', 'البكيرية', 'المذنب', 'البدائع', 'رياض الخبراء', 'الأسياح', 'عيون الجواء', 'الشماسية', 'القصيم (أخرى)', 'خارج القصيم'];
+const SKINS = ['بيضاء', 'حنطية', 'قمحية', 'سمراء', 'داكنة'];
+const BEAUTY = ['٥٠٪', '٦٠٪', '٧٠٪', '٨٠٪', '٩٠٪', '١٠٠٪'];
+const NATS = ['سعودي', 'خليجي', 'مقيم', 'من الخارج'];
+const NATS_W = ['سعودية', 'خليجية', 'مقيمة', 'من الخارج'];
 const EDU = ['ثانوي', 'دبلوم تقني', 'بكالوريوس', 'ماجستير', 'دكتوراه'];
 
 function Head({ step, title, back }: { step: number; title: string; back: string }) {
@@ -34,18 +38,26 @@ export function Register() {
     nav(to);
   };
 
+  const marOpts = women ? ['عزباء', 'مطلقة', 'أرملة'] : ['غير متزوج', 'متزوج', 'مطلق', 'أرمل'];
+  const offices = getState().offices;
+  const needNum = (v: string, lo: number, hi: number) => { const x = Number(v); return x >= lo && x <= hi; };
+
   if (n === 1) return (
     <>
       <Head step={1} title="إنشاء حساب" back="/login" />
       <div className="scroll"><div className="pad">
-        <Field label="أنا">
-          <div className="seg"><button className={d.gender === 'man' ? 'on' : ''} onClick={() => set({ gender: 'man', packageId: 'regular', marital: 'أعزب', nationality: 'سعودي', tribe: 'قبيلي', housing: 'مسكن مستقل' })}>رجل</button>
-            <button className={d.gender === 'woman' ? 'on' : ''} onClick={() => set({ gender: 'woman', packageId: 'women', marital: 'عزباء', nationality: 'سعودية', tribe: 'قبيلية', housing: 'مع أسرتها' })}>امرأة</button></div>
+        <p className="muted center">البيانات الشخصية تظهر لمشرف المكتب فقط ولا تظهر لزوار الموقع</p>
+        <Field label="الباقة"><Select value={d.packageId} disabled onChange={() => {}} options={[]} placeholder={women ? 'باقة النساء (شهر واحد) — ١٠٠ ريال' : 'الباقة الأعلى (٨ أشهر) — ٥٠٠ ريال'} /></Field>
+        <Field label="الجنس">
+          <Select value={women ? 'أنثى' : 'ذكر'} options={['ذكر', 'أنثى']} onChange={(v) => v === 'أنثى'
+            ? set({ gender: 'woman', packageId: 'women', marital: '', nationality: 'سعودية', tribe: '', housing: '' })
+            : set({ gender: 'man', packageId: 'regular', marital: '', nationality: 'سعودي', tribe: '', housing: '' })} />
         </Field>
-        <Field label="الاسم الكامل" error={errs.fullName}><input className={`input ${errs.fullName ? 'err' : ''}`} value={d.fullName} onChange={(e) => set({ fullName: e.target.value })} placeholder="الاسم الثلاثي" /></Field>
+        <Field label="الاسم" error={errs.fullName}><input className={`input ${errs.fullName ? 'err' : ''}`} value={d.fullName} onChange={(e) => set({ fullName: e.target.value })} placeholder="اسمك الكامل" /></Field>
         <Field label="رقم الجوال" error={errs.phone}><PhoneInput value={d.phone} onChange={(v) => set({ phone: v })} /></Field>
         <Field label="كلمة المرور (٤ أحرف على الأقل)" error={errs.password}><PasswordInput value={d.password} onChange={(v) => set({ password: v })} placeholder="كلمة المرور" /></Field>
-        <Field label="المدينة"><Chips options={CITIES} value={d.city} onChange={(v) => set({ city: v })} /></Field>
+        <Field label="الدولة"><Select value={d.country} onChange={(v) => set({ country: v })} options={['السعودية', 'الإمارات', 'الكويت', 'البحرين', 'قطر', 'عُمان', 'اليمن', 'مصر', 'السودان', 'أخرى']} /></Field>
+        <Field label="المدينة" error={errs.city}><Select error={!!errs.city} value={d.city} onChange={(v) => set({ city: v })} options={CITIES} placeholder="اختر المدينة" /></Field>
         <label className="hstack" style={{ alignItems: 'flex-start' }}>
           <input type="checkbox" checked={d.terms} onChange={(e) => set({ terms: e.target.checked })} style={{ width: 22, height: 22, marginTop: 4 }} />
           <span className="p">أوافق على الشروط والأحكام وسياسة الخصوصية، وأقرّ بأن رقمي لن يُعرض لأي عضو وأن التواصل يتم عبر المنسقة.</span>
@@ -58,37 +70,66 @@ export function Register() {
         if (d.phone.length !== 9 || !d.phone.startsWith('5')) e.phone = 'رقم جوال سعودي من ٩ أرقام يبدأ بـ ٥.';
         else if (registration.phoneTaken(d.phone)) e.phone = 'هذا الرقم مسجّل مسبقًا. جرّب تسجيل الدخول.';
         if (d.password.length < 4) e.password = 'كلمة المرور قصيرة.';
+        if (!d.city) e.city = 'اختر المدينة.';
         if (!d.terms) e.terms = 'يلزم الموافقة على الشروط للمتابعة.';
         return e;
       })}>التالي</button></div>
     </>
   );
 
-  if (n === 2) {
-    const maritals = women ? ['عزباء', 'مطلقة', 'أرملة'] : ['أعزب', 'مطلق', 'أرمل', 'متزوج'];
-    return (
-      <>
-        <Head step={2} title="بياناتك الشخصية" back="/register/1" />
-        <div className="scroll"><div className="pad">
-          <Field label="العمر" error={errs.age}><input className={`input ${errs.age ? 'err' : ''}`} inputMode="numeric" value={d.age} onChange={(e) => set({ age: e.target.value.replace(/\D/g, '').slice(0, 2) })} placeholder="مثال: ٣٠" /></Field>
-          <Field label="الحالة الاجتماعية"><Chips options={maritals} value={d.marital} onChange={(v) => set({ marital: v })} /></Field>
-          <Field label="القبيلة"><Chips options={women ? ['قبيلية', 'غير قبيلية'] : ['قبيلي', 'غير قبيلي']} value={d.tribe} onChange={(v) => set({ tribe: v })} /></Field>
-          <Field label="المؤهل الدراسي"><Chips options={EDU} value={d.education} onChange={(v) => set({ education: v })} /></Field>
-          <Field label="المهنة" error={errs.job}><input className={`input ${errs.job ? 'err' : ''}`} value={d.job} onChange={(e) => set({ job: e.target.value })} placeholder="مثال: معلمة" /></Field>
-          <Field label="السكن"><Chips options={women ? ['مع أسرتها', 'مسكن مستقل'] : ['مسكن مستقل', 'شقة ملك', 'مع الأسرة', 'إيجار']} value={d.housing} onChange={(v) => set({ housing: v })} /></Field>
-          <Field label="نبذة عنك" error={errs.bio}><textarea className={`textarea ${errs.bio ? 'err' : ''}`} value={d.bio} onChange={(e) => set({ bio: e.target.value })} placeholder="اكتب نبذة مختصرة بدون أرقام تواصل" /></Field>
-        </div></div>
-        <div className="fixedbar"><button className="btn" onClick={() => next('/register/3', () => {
-          const e: Record<string, string> = {};
-          const a = Number(d.age);
-          if (!(a >= 18 && a <= 80)) e.age = 'العمر بين ١٨ و ٨٠.';
-          if (!d.job.trim()) e.job = 'أدخل المهنة.';
-          if (d.bio.trim().length < 10) e.bio = 'اكتب نبذة لا تقل عن ١٠ أحرف.';
-          return e;
-        })}>التالي</button></div>
-      </>
-    );
-  }
+  if (n === 2) return (
+    <>
+      <Head step={2} title="بياناتك الشخصية" back="/register/1" />
+      <div className="scroll"><div className="pad">
+        <div className="grid2">
+          <Field label="العمر" error={errs.age}><input className={`input ${errs.age ? 'err' : ''}`} inputMode="numeric" value={d.age} onChange={(e) => set({ age: e.target.value.replace(/\D/g, '').slice(0, 2) })} placeholder="عمرك" /></Field>
+          <Field label="الحالة الاجتماعية" error={errs.marital}><Select error={!!errs.marital} value={d.marital} onChange={(v) => set({ marital: v })} options={marOpts} placeholder="اختر" /></Field>
+        </div>
+        <Field label="طبيعة العمل" error={errs.job}><input className={`input ${errs.job ? 'err' : ''}`} value={d.job} onChange={(e) => set({ job: e.target.value })} placeholder="طبيعة عملك" /></Field>
+        <div className="grid2">
+          <Field label="الطول (سم)" error={errs.height}><input className={`input ${errs.height ? 'err' : ''}`} inputMode="numeric" value={d.height} onChange={(e) => set({ height: e.target.value.replace(/\D/g, '').slice(0, 3) })} placeholder="الطول" /></Field>
+          <Field label="الوزن (كجم)" error={errs.weight}><input className={`input ${errs.weight ? 'err' : ''}`} inputMode="numeric" value={d.weight} onChange={(e) => set({ weight: e.target.value.replace(/\D/g, '').slice(0, 3) })} placeholder="الوزن" /></Field>
+        </div>
+        <div className="grid2">
+          <Field label="لون البشرة" error={errs.skin}><Select error={!!errs.skin} value={d.skin} onChange={(v) => set({ skin: v })} options={SKINS} /></Field>
+          {women
+            ? <Field label="نسبة الجمال" error={errs.beauty}><Select error={!!errs.beauty} value={d.beauty} onChange={(v) => set({ beauty: v })} options={BEAUTY} /></Field>
+            : <Field label="الجنسية"><Select value={d.nationality} onChange={(v) => set({ nationality: v })} options={NATS} /></Field>}
+        </div>
+        {women && <Field label="الجنسية"><Select value={d.nationality} onChange={(v) => set({ nationality: v })} options={NATS_W} /></Field>}
+        <div className="grid2">
+          <Field label="قبيلية أم لا" error={errs.tribe}><Select error={!!errs.tribe} value={d.tribe} onChange={(v) => set({ tribe: v })} options={women ? ['قبيلية', 'غير قبيلية'] : ['قبيلي', 'غير قبيلي']} /></Field>
+          <Field label="القبيلة" error={errs.tribeName}><input className={`input ${errs.tribeName ? 'err' : ''}`} disabled={d.tribe.startsWith('غير')} value={d.tribeName} onChange={(e) => set({ tribeName: e.target.value })} placeholder="ما هي قبيلتك؟" /></Field>
+        </div>
+        <div className="grid2">
+          <Field label={women ? 'لديك أولاد؟' : 'لديك أولاد؟'}><Select value={d.hasChildren} onChange={(v) => set({ hasChildren: v, childrenCount: v === 'لا' ? '' : d.childrenCount })} options={['لا', 'نعم']} /></Field>
+          <Field label="عددهم" error={errs.childrenCount}><input className="input" disabled={d.hasChildren !== 'نعم'} inputMode="numeric" value={d.childrenCount} onChange={(e) => set({ childrenCount: e.target.value.replace(/\D/g, '').slice(0, 2) })} placeholder="العدد" /></Field>
+        </div>
+        {women && <Field label="هل تقبلين التعدد؟" error={errs.acceptsPolygamy}><Select error={!!errs.acceptsPolygamy} value={d.acceptsPolygamy} onChange={(v) => set({ acceptsPolygamy: v })} options={['نعم', 'لا', 'حسب الظروف']} /></Field>}
+        <Field label="التعليم" error={errs.education}><Select error={!!errs.education} value={d.education} onChange={(v) => set({ education: v })} options={EDU} /></Field>
+        <Field label="السكن" error={errs.housing}><Select error={!!errs.housing} value={d.housing} onChange={(v) => set({ housing: v })} options={women ? ['مع أسرتها', 'مسكن مستقل'] : ['مسكن مستقل', 'شقة ملك', 'مع الأسرة', 'إيجار']} /></Field>
+        <Field label="نبذة عنك" error={errs.bio}><textarea className={`textarea ${errs.bio ? 'err' : ''}`} value={d.bio} onChange={(e) => set({ bio: e.target.value })} placeholder="اكتب نبذة مختصرة بدون أرقام تواصل" /></Field>
+      </div></div>
+      <div className="fixedbar"><button className="btn" onClick={() => next('/register/3', () => {
+        const e: Record<string, string> = {};
+        if (!needNum(d.age, 18, 80)) e.age = 'العمر بين ١٨ و ٨٠.';
+        if (!d.marital) e.marital = 'اختر الحالة.';
+        if (!d.job.trim()) e.job = 'أدخل طبيعة العمل.';
+        if (!needNum(d.height, 120, 220)) e.height = 'الطول بين ١٢٠ و ٢٢٠.';
+        if (!needNum(d.weight, 35, 250)) e.weight = 'الوزن بين ٣٥ و ٢٥٠.';
+        if (!d.skin) e.skin = 'اختر لون البشرة.';
+        if (women && !d.beauty) e.beauty = 'اختر نسبة الجمال.';
+        if (!d.tribe) e.tribe = 'اختر.';
+        if (d.tribe && !d.tribe.startsWith('غير') && !d.tribeName.trim()) e.tribeName = 'أدخل القبيلة.';
+        if (d.hasChildren === 'نعم' && !d.childrenCount) e.childrenCount = 'أدخل العدد.';
+        if (women && !d.acceptsPolygamy) e.acceptsPolygamy = 'اختر.';
+        if (!d.education) e.education = 'اختر المؤهل.';
+        if (!d.housing) e.housing = 'اختر السكن.';
+        if (d.bio.trim().length < 10) e.bio = 'اكتب نبذة لا تقل عن ١٠ أحرف.';
+        return e;
+      })}>التالي</button></div>
+    </>
+  );
 
   if (n === 3) return (
     <>
@@ -98,18 +139,16 @@ export function Register() {
           <textarea className={`textarea ${errs.wanted ? 'err' : ''}`} value={d.wanted} onChange={(e) => set({ wanted: e.target.value })} placeholder="العمر، الحالة، الدين والخلق، المدينة ..." />
         </Field>
         <Field label="المدن المفضّلة"><Chips multi options={['كل مدن القصيم', ...CITIES.slice(0, 5)]} value={d.preferredCities} onChange={(v) => set({ preferredCities: v })} /></Field>
-        {women && (<>
-          <div className="banner info">اسم وليّ الأمر ورقمه للمكتب فقط، ولا يظهران لأي عضو.</div>
-          <Field label="اسم وليّ الأمر" error={errs.guardianName}><input className="input" value={d.guardianName} onChange={(e) => set({ guardianName: e.target.value })} /></Field>
-          <Field label="جوال وليّ الأمر" error={errs.guardianPhone}><PhoneInput value={d.guardianPhone} onChange={(v) => set({ guardianPhone: v })} /></Field>
-        </>)}
+        <Field label="الوسيط/ة" error={errs.mediatorId}>
+          <Select error={!!errs.mediatorId} value={d.mediatorId} onChange={(v) => set({ mediatorId: v })} placeholder="الوسيط/ة"
+            options={['بدون وسيط', ...offices.map((o) => o.coordinatorName)]} />
+        </Field>
       </div></div>
       <div className="fixedbar"><button className="btn" onClick={() => next('/register/4', () => {
         const e: Record<string, string> = {};
         if (d.wanted.trim().length < 10) e.wanted = 'اكتب المواصفات بما لا يقل عن ١٠ أحرف.';
+        if (!d.mediatorId) e.mediatorId = 'اختر الوسيط/ة أو «بدون وسيط».';
         if (!d.preferredCities.length) e.wanted = 'اختر مدينة واحدة على الأقل.';
-        if (women && !d.guardianName.trim()) e.guardianName = 'اسم وليّ الأمر مطلوب.';
-        if (women && d.guardianPhone.length !== 9) e.guardianPhone = 'جوال وليّ الأمر ٩ أرقام.';
         return e;
       })}>التالي: الاشتراك والدفع</button></div>
     </>
@@ -128,9 +167,9 @@ export function Register() {
         <div className="scroll"><div className="pad">
           {me && me.payStatus === 'unpaid' && <div className="banner warn">أكمل سداد الرسوم لإرسال طلب التسجيل للمراجعة.</div>}
           <div className="card gold">
-            <div className="row"><b>{d.packageId === 'women' ? 'باقة النساء' : 'الباقة العادية'}</b><span className="pill gold">٨ أشهر</span></div>
+            <div className="row"><b>{d.packageId === 'women' ? 'باقة النساء' : 'الباقة الأعلى'}</b><span className="pill gold">{d.packageId === 'women' ? 'شهر واحد' : '٨ أشهر'}</span></div>
             <div className="big">{toArDigits(price)} ريال</div>
-            <p className="p">وصول كامل لعروض مكاتب القصيم، وطلب مشاورة المنسقة، وإبداء الاهتمام{d.gender === 'woman' ? ' واستقبال الطلبات' : ''}.</p>
+            <p className="p">{d.gender === 'woman' ? 'استقبال طلبات الاهتمام والرد عليها، وتنسيق المنسقة معك بعد موافقتك المبدئية.' : 'وصول كامل لعروض مكاتب القصيم وإبداء الاهتمام، وتنسيق المنسقة معك بعد الموافقة المبدئية.'}</p>
           </div>
           <Field label="طريقة الدفع (محاكاة)">
             <div className="chips">{([['mada','مدى'],['applepay','Apple Pay'],['card','بطاقة ائتمانية']] as const).map(([k,l]) => <button key={k} className={`chip ${d.payMethod===k?'on':''}`} onClick={() => set({ payMethod: k })}>{l}</button>)}</div>
@@ -163,7 +202,7 @@ export function VideoScreen() {
           <span className="play" style={{ width: 64, height: 64, borderRadius: '50%', background: 'var(--gold2)', color: 'var(--green2)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon n="play" s={26} /></span>
           <b>فيديو الشرح (نموذج)</b>
         </div>
-        <p className="p">يشرح الفيديو خطوات التسجيل، وكيف تختار العرض وتطلب مشاورة المنسقة أو تبدي اهتمامك دون إظهار رقمك، وكيف يتم التنسيق خطوة بخطوة.</p>
+        <p className="p">يشرح الفيديو خطوات التسجيل، وكيف تختار العرض وتبدي اهتمامك دون إظهار رقمك، وكيف يتم التنسيق خطوة بخطوة.</p>
       </div></div>
     </>
   );
@@ -179,7 +218,7 @@ export function Pending() {
       <div className="scroll"><div className="pad">
         <div className="empty"><span className="ic"><Icon n={active ? 'check' : u.status === 'rejected' ? 'close' : 'clock'} s={30} /></span>
           <b style={{ fontSize: 17 }}>{active ? 'تم اعتماد حسابك' : u.status === 'rejected' ? 'تعذّر اعتماد الحساب' : 'طلبك قيد المراجعة'}</b>
-          <p className="p">{u.status === 'rejected' ? u.rejectReason : active ? 'يمكنك الآن استخدام جميع الخدمات.' : 'يراجع المكتب بياناتك عادةً خلال ٢٤ ساعة. لا يمكنك طلب المشاورة أو إبداء الاهتمام قبل الاعتماد.'}</p></div>
+          <p className="p">{u.status === 'rejected' ? u.rejectReason : active ? 'يمكنك الآن استخدام جميع الخدمات.' : 'يراجع المكتب بياناتك عادةً خلال ٢٤ ساعة. لا يمكنك إبداء الاهتمام أو استقبال الطلبات قبل الاعتماد.'}</p></div>
         {active && <Link className="btn" to="/home">دخول التطبيق</Link>}
         <p className="muted center">للتجربة: بدّل إلى حساب «الإدارة» من لوحة التجربة واعتمد الحساب.</p>
       </div></div>

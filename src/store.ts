@@ -1,12 +1,13 @@
 import { useSyncExternalStore } from 'react';
 import { makeSeed, emptyDraft } from './domain/seed';
 import {
+  MarriageForm,
   AppState, CONFIG, Coordination, Draft, Interest, Notification, Offer, User, Profile,
 } from './domain/types';
 import { DAY, canSendInterest, containsContactInfo, gatekeeper, toArDigits } from './domain/rules';
 import { matchScore } from './domain/match';
 
-const KEY = 'qmo.state.v1';
+const KEY = 'qmo.state.v2';
 const SEED_VERSION = 1;
 
 function load(): AppState {
@@ -118,23 +119,25 @@ export const registration = {
   completePayment(existingUserId?: string): Result<User> {
     const d = state.draft;
     const price = d.packageId === 'women' ? 100 : 500;
+    const days = d.packageId === 'women' ? 30 : 240;
     let created: User | undefined;
     update((s) => {
       const sub = `QAS-2026-${String(++s.counters.sub).padStart(3, '0')}`;
       const profile: Profile = {
         age: Number(d.age) || 30, marital: d.marital, nationality: d.nationality, tribe: d.tribe, education: d.education,
         job: d.job, housing: d.housing, bio: d.bio, wanted: d.wanted, preferredCities: d.preferredCities,
-        guardianName: d.guardianName, guardianPhone: d.guardianPhone,
+        country: d.country, height: d.height, weight: d.weight, skin: d.skin, beauty: d.beauty, tribeName: d.tribeName,
+        acceptsPolygamy: d.acceptsPolygamy, hasChildren: d.hasChildren, childrenCount: d.childrenCount, mediatorId: d.mediatorId,
       };
       let u = existingUserId ? s.users.find((x) => x.id === existingUserId) : undefined;
       if (u) {
         u.status = 'pending_review'; u.payStatus = 'paid'; u.packageId = d.packageId; u.subscriptionNumber = sub;
-        u.subscriptionExpiry = now() + 240 * DAY;
+        u.subscriptionExpiry = now() + days * DAY;
       } else {
         u = {
           id: uid(s, 'u_'), role: d.gender, phone: d.phone, password: d.password, fullName: d.fullName, city: d.city,
           status: 'pending_review', payStatus: 'paid', packageId: d.packageId, subscriptionNumber: sub,
-          subscriptionExpiry: now() + 240 * DAY, createdAt: now(), profile,
+          subscriptionExpiry: now() + days * DAY, createdAt: now(), profile,
         };
         s.users.push(u);
       }
@@ -156,7 +159,7 @@ export const admin = {
       const u = s.users.find((x) => x.id === userId);
       if (!u) return;
       u.status = 'active';
-      notify(s, u.id, 'info', 'تم اعتماد حسابك', 'راجع مكتب القصيم للزواج بياناتك واعتمد حسابك. يمكنك الآن استعراض المكاتب وطلب المشاورة.', '/home');
+      notify(s, u.id, 'info', 'تم اعتماد حسابك', 'راجع مكتب القصيم للزواج بياناتك واعتمد حسابك. يمكنك الآن استعراض المكاتب وإبداء الاهتمام.', '/home');
       log(s, state.sessionUserId || 'u_admin', 'اعتماد حساب', u.subscriptionNumber);
     });
   },
@@ -261,6 +264,57 @@ export const coordination = {
         notify(s, c.initiatorId, 'coord', 'تقدّم في التنسيق', c.stage === 2 ? 'تمّت موافقة الطرفين على الرؤية الشرعية.' : 'تمت جلسة الوساطة.', '/coordination');
         notify(s, c.otherUserId, 'coord', 'تقدّم في التنسيق', c.stage === 2 ? 'تمّت موافقة الطرفين على الرؤية الشرعية.' : 'تمت جلسة الوساطة.', '/coordination');
       }
+    });
+    return { ok: true };
+  },
+  /** المنسقة تؤكد أن الفتاة وافقت موافقة نهائية → إشعار الرجل بقراءة الشروط وتعبئة النموذج */
+  confirmWoman(coordId: string): Result {
+    update((s) => {
+      const c = s.coordinations.find((x) => x.id === coordId);
+      if (!c || c.status !== 'active' || c.womanConfirmedAt) return;
+      c.womanConfirmedAt = now(); c.updatedAt = now();
+      notify(s, c.initiatorId, 'agreement', 'وافقت الفتاة موافقة نهائية',
+        'تواصلت المنسقة مع الفتاة وأكدت موافقتها. اقرأ الشروط ووافق عليها، ثم عبّئ نموذج بيانات الزواج لتشاركه المنسقة معها.', `/agreement/${c.id}`);
+      log(s, state.sessionUserId || c.coordinatorId, 'تأكيد موافقة الفتاة النهائية', `العرض ${c.offerId}`);
+    });
+    return { ok: true };
+  },
+  acceptTerms(coordId: string): Result {
+    const u = session.currentUser();
+    const c = state.coordinations.find((x) => x.id === coordId);
+    if (!u || !c || c.initiatorId !== u.id) return fail('غير مصرّح.');
+    if (!c.womanConfirmedAt) return fail('لم تتم الموافقة النهائية بعد.');
+    update((s) => {
+      const x = s.coordinations.find((y) => y.id === coordId)!;
+      x.termsAcceptedAt = now(); x.updatedAt = now();
+      log(s, u.id, 'الإقرار بالشروط والأحكام', `العرض ${x.offerId}`);
+    });
+    return { ok: true };
+  },
+  submitForm(coordId: string, form: MarriageForm): Result {
+    const u = session.currentUser();
+    const c = state.coordinations.find((x) => x.id === coordId);
+    if (!u || !c || c.initiatorId !== u.id) return fail('غير مصرّح.');
+    if (!c.termsAcceptedAt) return fail('يلزم الإقرار بالشروط أولًا.');
+    const req: (keyof MarriageForm)[] = ['fullName', 'birthYear', 'address', 'job', 'age', 'marital', 'signature'];
+    for (const k of req) if (!String(form[k] || '').trim()) return fail('أكمل الحقول المطلوبة (المؤشّرة بنجمة).');
+    if (!form.idPhoto) return fail('أرفق صورة البطاقة.');
+    update((s) => {
+      const x = s.coordinations.find((y) => y.id === coordId)!;
+      x.form = form; x.formSubmittedAt = now(); x.updatedAt = now();
+      notify(s, x.coordinatorId, 'agreement', 'نموذج بيانات الزواج جاهز', `أكمل مقدّم الاهتمام الإقرار والنموذج للعرض ${toArDigits(x.offerId)}. شارك بياناته مع الفتاة.`, '/coordinator');
+      log(s, u.id, 'تعبئة نموذج بيانات الزواج', `العرض ${x.offerId}`);
+    });
+    return { ok: true };
+  },
+  markShared(coordId: string): Result {
+    update((s) => {
+      const c = s.coordinations.find((x) => x.id === coordId);
+      if (!c || !c.formSubmittedAt || c.dataSharedAt) return;
+      c.dataSharedAt = now(); c.updatedAt = now();
+      notify(s, c.initiatorId, 'agreement', 'شاركت المنسقة بياناتك مع الفتاة', 'تمت مشاركة بياناتك مع الفتاة. ستوافيك المنسقة بالخطوة التالية.', '/coordination');
+      notify(s, c.otherUserId, 'agreement', 'وصلتك بيانات الراغب', 'شاركت منسقتك بيانات الراغب كاملة معك.', '/coordination');
+      log(s, state.sessionUserId || c.coordinatorId, 'مشاركة بيانات الزواج مع الفتاة', `العرض ${c.offerId}`);
     });
     return { ok: true };
   },
@@ -397,6 +451,15 @@ export const offers = {
       log(s, state.sessionUserId || '', 'إضافة عرض', String(created.id));
     });
     return { ok: true, data: created };
+  },
+  update(id: number, patch: Partial<Offer>): Result {
+    update((s) => {
+      const o = s.offers.find((x) => x.id === id);
+      if (!o) return;
+      Object.assign(o, patch, { id: o.id, officeId: o.officeId, status: o.status });
+      log(s, state.sessionUserId || '', 'تعديل بيانات عرض', String(id));
+    });
+    return { ok: true };
   },
   hide(id: number) { update((s) => { const o = s.offers.find((x) => x.id === id); if (o) o.status = 'hidden'; }); },
   show(id: number) { update((s) => { const o = s.offers.find((x) => x.id === id); if (o) o.status = 'active'; }); },

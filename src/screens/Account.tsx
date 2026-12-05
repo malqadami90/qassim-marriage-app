@@ -48,7 +48,7 @@ export function Account() {
           <div className="row"><span>الحالة</span><b>{p.marital}</b></div>
           <div className="row"><span>المهنة</span><b>{p.job}</b></div>
           <p className="p">{p.bio}</p></div>
-        <div className="banner info"><Icon n="shield" s={18} />رقمك ورقم وليّ أمرك لا يظهران لأي عضو، ولا يراهما إلا المكتب.</div>
+        <div className="banner info"><Icon n="shield" s={18} />رقمك لا يظهر لأي عضو، ولا يراه إلا المكتب.</div>
         <Link to="/notifications" className="btn2"><Icon n="bell" s={18} /> الإشعارات</Link>
         <button className="btn3" onClick={() => { session.logout(); nav('/login', { replace: true }); }}><Icon n="logout" s={16} />&nbsp;تسجيل الخروج</button>
       </div></div>

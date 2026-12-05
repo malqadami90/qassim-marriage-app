@@ -95,11 +95,6 @@ export function OfferDetail() {
   const women = offer.gender === 'woman';
   const score = matchScore(u, offer);
   const canInterest = u.role === 'man' && women;
-  const consult = () => {
-    const g = gatekeeper(u);
-    if (!g.ok) return show(g.reason, true);
-    nav(`/consult/${offer.id}`);
-  };
   const interest = () => {
     const g = gatekeeper(u);
     if (!g.ok) return show(g.reason, true);
@@ -124,50 +119,27 @@ export function OfferDetail() {
           <div className="row"><span>المؤهل</span><b>{offer.education}</b></div>
           <div className="row"><span>المهنة</span><b>{offer.job}</b></div>
           <div className="row"><span>السكن</span><b>{offer.housing}</b></div>
+          {offer.height && <div className="row"><span>الطول</span><b>{toArDigits(offer.height)} سم</b></div>}
+          {offer.weight && <div className="row"><span>الوزن</span><b>{toArDigits(offer.weight)} كجم</b></div>}
+          {offer.skin && <div className="row"><span>لون البشرة</span><b>{offer.skin}</b></div>}
+          {offer.beauty && <div className="row"><span>نسبة الجمال</span><b>{offer.beauty}</b></div>}
+          {offer.hasChildren && <div className="row"><span>أولاد</span><b>{offer.hasChildren === 'نعم' ? `نعم (${toArDigits(offer.childrenCount || '')})` : 'لا'}</b></div>}
+          {offer.acceptsPolygamy && <div className="row"><span>تقبل التعدد</span><b>{offer.acceptsPolygamy}</b></div>}
         </div>
         <div className="card"><p className="h3">نبذة</p><p className="p">{offer.bio}</p></div>
         <div className="card"><p className="h3">المواصفات المطلوبة</p><p className="p">{offer.wanted}</p></div>
-        <div className="banner info"><Icon n="lock" s={18} />رقم صاحب العرض لا يظهر لأحد. التنسيق كله عبر المنسقة {office.coordinatorName}.</div>
+        <div className="banner info"><Icon n="lock" s={18} />رقم صاحب العرض لا يظهر لأحد. بعد الموافقة المبدئية يصلك الطلب إلى المنسقة {office.coordinatorName} لإكمال التنسيق.</div>
       </div></div>
       <div className="fixedbar">
         {mine ? <div className="banner info">هذا عرضك، ويظهر للأعضاء بدون اسمك ولا رقمك.</div> :
-          !opposite ? <div className="banner info">يمكنك طلب مشاورة عروض الطرف الآخر فقط.</div> : (<>
-            {canInterest && (pend
-              ? <Link to={`/interest/${pend.id}`} className="btn2 gold">طلب الاهتمام معلّق · عرض الحالة</Link>
-              : <button className="btn" onClick={interest}><Icon n="sparkle" /> أبدِ اهتمامك</button>)}
-            {existing
-              ? <Link to="/coordination" className="btn2">متابعة طلب المشاورة</Link>
-              : <button className={canInterest ? 'btn2' : 'btn'} onClick={consult}><Icon n="headset" /> اطلب مشاورة المنسقة</button>}
-          </>)}
+          !opposite ? <div className="banner info">هذا عرض من نفس جنسك. يمكنك الاطلاع عليه فقط.</div> :
+          canInterest ? (pend
+            ? <Link to={`/interest/${pend.id}`} className="btn2 gold">طلب الاهتمام معلّق · عرض الحالة</Link>
+            : existing
+              ? <Link to="/coordination" className="btn2">طلبك لدى المنسقة · المتابعة</Link>
+              : <button className="btn" onClick={interest}><Icon n="sparkle" /> أبدِ اهتمامك</button>)
+          : <div className="banner info">تصلك طلبات اهتمام الإخوة مباشرة وتردّين عليها، فلا حاجة لتواصلك أنتِ.</div>}
       </div>
-    </>
-  );
-}
-
-export function Consult() {
-  const { id } = useParams();
-  const nav = useNavigate();
-  const { show } = useToast();
-  const offer = useStore((s) => s.offers.find((o) => o.id === Number(id)));
-  const office = useStore((s) => s.offices.find((o) => o.id === offer?.officeId));
-  if (!offer || !office) return null;
-  const go = () => {
-    const r = coordination.requestConsult(offer.id);
-    if (!r.ok) return show(r.reason, true);
-    show('أُرسل طلب المشاورة إلى المنسقة');
-    nav('/coordination', { replace: true });
-  };
-  return (
-    <>
-      <TopBar title="طلب مشاورة" sub={`العرض ${toArDigits(offer.id)}`} back />
-      <div className="scroll"><div className="pad">
-        <div className="card gold"><div className="hstack"><Rings s={26} color="#b8903c" /><b>المنسقة {office.coordinatorName}</b></div>
-          <p className="p">ستتواصل معك المنسقة، وتعرّف الطرف الآخر بطلبك، وتنسّق الجلسة والرؤية الشرعية. لا يُكشف رقمك لأحد.</p></div>
-        <div className="card"><p className="h3">ما سيحدث</p>
-          {['استلام المنسقة للطلب', 'جلسة وساطة', 'موافقة الطرفين على الرؤية الشرعية', 'عقد القران'].map((t, i) => (
-            <div className="tl" key={i}><span className="dot off">{toArDigits(i + 1)}</span><span className="p">{t}</span></div>))}</div>
-      </div></div>
-      <div className="fixedbar"><button className="btn" onClick={go}>تأكيد طلب المشاورة</button></div>
     </>
   );
 }

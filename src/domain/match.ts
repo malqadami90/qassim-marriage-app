@@ -8,7 +8,7 @@ export function matchScore(viewer: User | undefined, offer: Offer): number {
   const sim = (a: boolean) => (a ? 1 : 0.35);
   const cityScore = sim(viewer!.city === offer.city || p.preferredCities?.includes(offer.city) || p.preferredCities?.includes('كل مدن القصيم'));
   const ageScore = Math.max(0.2, 1 - Math.abs(p.age - offer.age) / 14);
-  const maritalScore = sim(p.marital === offer.marital || (p.marital === 'أعزب' && offer.marital !== 'متزوج'));
+  const maritalScore = sim(p.marital === offer.marital || (p.marital === 'غير متزوج' && offer.marital !== 'متزوج'));
   const tribeScore = sim(p.tribe === offer.tribe);
   const eduScore = sim(p.education === offer.education);
   const housingScore = sim(p.housing === offer.housing);

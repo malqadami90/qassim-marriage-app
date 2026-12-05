@@ -162,6 +162,15 @@ export function Chips({ options, value, onChange, multi }: { options: string[]; 
   );
 }
 
+export function Select({ value, onChange, options, placeholder = 'اختر', error, disabled }: { value: string; onChange: (v: string) => void; options: string[]; placeholder?: string; error?: boolean; disabled?: boolean }) {
+  return (
+    <select className={`select ${value ? '' : 'empty'} ${error ? 'err' : ''}`} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
+      <option value="">{placeholder}</option>
+      {options.map((o) => <option key={o} value={o}>{o}</option>)}
+    </select>
+  );
+}
+
 export function PhoneInput({ value, onChange, placeholder = '5X XXX XXXX' }: { value: string; onChange: (v: string) => void; placeholder?: string }) {
   return (
     <div className="phone">
