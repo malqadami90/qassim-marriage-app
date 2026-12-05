@@ -262,10 +262,7 @@ export function OfferCard({ o, onAsk, askLabel = 'اطلب العرض' }: { o: O
         {o.isNew && <span className="pill gold">جديد</span>}
       </div>
       <div className="chips" style={{ gap: 6 }}>{o.tags.map((t, i) => <span className="tag" key={i}>{toArDigits(t)}</span>)}</div>
-      <div className="hstack">
-        {onAsk && <button className="btn-sm" style={{ flex: 1 }} onClick={onAsk}>{askLabel}</button>}
-        <Link className="btn-sm sec" style={{ flex: 1 }} to={`/offer/${o.id}`}>التفاصيل</Link>
-      </div>
+      <Link className="btn-sm" style={{ width: '100%', minHeight: 46 }} to={`/offer/${o.id}`}>عرض التفاصيل</Link>
     </div>
   );
 }
