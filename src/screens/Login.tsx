@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { session, registration, getState } from '../store';
-import { Field, PhoneInput, PasswordInput, Rings, useToast, homeFor } from '../ui/kit';
+import { Field, PhoneInput, PasswordInput, Rings, VideoButton, useToast, homeFor } from '../ui/kit';
 
 export function Login() {
   const nav = useNavigate();
@@ -33,6 +33,11 @@ export function Login() {
         <p style={{ margin: 0, color: 'var(--gold2)', fontWeight: 600 }}>وساطة موثوقة بروح الأسرة القصيمية</p>
       </div>
       <div className="pad" style={{ marginTop: -4 }}>
+        <div className="card gold" aria-label="شرح التسجيل">
+          <b>جديد في التطبيق؟</b>
+          <p className="p" style={{ margin: 0 }}>شاهد شرح التسجيل خطوة بخطوة قبل أن تبدأ.</p>
+          <VideoButton label="شرح التسجيل" time="٢ د" dark={false} />
+        </div>
         <div className="banner demo">نسخة تجريبية: الدفع والرسائل ومحاولات التحقق محاكاة. رمز التحقق دائمًا ١٢٣٤، وكلمة مرور الحسابات التجريبية ١٢٣٤.</div>
         <Field label="رقم الجوال" error={err}>
           <PhoneInput value={phone} onChange={setPhone} />

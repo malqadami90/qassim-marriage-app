@@ -143,10 +143,10 @@ function buildOffers(): Offer[] {
 export function makeSeed(): AppState {
   const offers = buildOffers();
   const extra: Record<number, Partial<Offer>> = {
-    250: { height: '163', weight: '60', skin: 'بيضاء', beauty: '٨٠٪', country: 'السعودية', tribeName: 'العتيبي', acceptsPolygamy: 'لا', hasChildren: 'لا' },
-    223: { height: '160', weight: '58', skin: 'حنطية', beauty: '٧٠٪', country: 'السعودية', tribeName: 'الدوسري', acceptsPolygamy: 'نعم', hasChildren: 'لا' },
-    150: { height: '175', weight: '80', skin: 'قمحية', country: 'السعودية', hasChildren: 'لا' },
-    151: { height: '178', weight: '75', skin: 'بيضاء', country: 'السعودية', hasChildren: 'لا' },
+    250: { displayName: 'نورة', height: '163', weight: '60', skin: 'بيضاء', beauty: '٨٠٪', country: 'السعودية', tribeName: 'العتيبي', acceptsPolygamy: 'لا', hasChildren: 'لا' },
+    223: { displayName: 'ريم', height: '160', weight: '58', skin: 'حنطية', beauty: '٧٠٪', country: 'السعودية', tribeName: 'الدوسري', acceptsPolygamy: 'نعم', hasChildren: 'لا' },
+    150: { displayName: 'سلطان', height: '175', weight: '80', skin: 'قمحية', country: 'السعودية', hasChildren: 'لا' },
+    151: { displayName: 'فهد', height: '178', weight: '75', skin: 'بيضاء', country: 'السعودية', hasChildren: 'لا' },
   };
   offers.forEach((o) => { if (extra[o.id]) Object.assign(o, extra[o.id]); });
   const now = T0;

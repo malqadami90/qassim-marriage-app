@@ -1,4 +1,5 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { getState, session, useStore, now } from '../store';
 import { toArDigits, daysLeft } from '../domain/rules';
@@ -31,6 +32,8 @@ const P: Record<string, React.ReactNode> = {
   star: <path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z" fill="currentColor" />,
   info: (<><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></>),
   chevron: <path d="M15 6l-6 6 6 6" />,
+  chevdown: <path d="M6 9l6 6 6-6" />,
+  warn: (<><path d="M12 3l10 18H2z" /><path d="M12 10v5M12 18h.01" /></>),
   logout: (<><path d="M14 4h5v16h-5" /><path d="M10 8l-4 4 4 4M6 12h10" /></>),
   list: (<><path d="M8 6h12M8 12h12M8 18h12" /><path d="M4 6h.01M4 12h.01M4 18h.01" /></>),
   wallet: (<><rect x="3" y="6" width="18" height="13" rx="2" /><path d="M16 12h3" /></>),
@@ -52,17 +55,45 @@ export function Rings({ s = 40, color = '#e5c776' }: { s?: number; color?: strin
   );
 }
 
-/* ---------- Toast ---------- */
-type ToastCtx = { show: (m: string, err?: boolean) => void };
-const TC = createContext<ToastCtx>({ show: () => {} });
+/* ---------- Toast + Confirm ---------- */
+type ConfirmOpts = { title: string; body?: string; confirmLabel?: string; cancelLabel?: string; danger?: boolean };
+type UiCtx = { show: (m: string, err?: boolean) => void; confirm: (o: ConfirmOpts) => Promise<boolean> };
+const TC = createContext<UiCtx>({ show: () => {}, confirm: async () => false });
 export const useToast = () => useContext(TC);
+export const useConfirm = () => useContext(TC).confirm;
+const host = () => (document.querySelector('.app') as HTMLElement) || document.body;
+
 export function ToastProvider({ children }: { children: React.ReactNode }) {
-  const [t, setT] = useState<{ m: string; err?: boolean } | null>(null);
-  const show = useCallback((m: string, err?: boolean) => { setT({ m, err }); setTimeout(() => setT(null), 4200); }, []);
+  const [t, setT] = useState<{ m: string; err?: boolean; k: number } | null>(null);
+  const [dlg, setDlg] = useState<(ConfirmOpts & { done: (v: boolean) => void }) | null>(null);
+  const timer = useRef<any>();
+  const show = useCallback((m: string, err?: boolean) => {
+    clearTimeout(timer.current);
+    setT({ m, err, k: Date.now() });
+    timer.current = setTimeout(() => setT(null), err ? 5200 : 3600);
+  }, []);
+  const confirm = useCallback((o: ConfirmOpts) => new Promise<boolean>((res) => setDlg({ ...o, done: res })), []);
+  const close = (v: boolean) => { dlg?.done(v); setDlg(null); };
   return (
-    <TC.Provider value={{ show }}>
+    <TC.Provider value={{ show, confirm }}>
       {children}
-      {t && <div className={`toast ${t.err ? 'err' : ''}`} role="status">{t.m}</div>}
+      {t && createPortal(
+        <div key={t.k} className={`toast ${t.err ? 'err' : 'ok'}`} role={t.err ? 'alert' : 'status'} onClick={() => setT(null)}>
+          <span className="ticon"><Icon n={t.err ? 'warn' : 'check'} s={18} /></span>
+          <span className="ttext">{t.m}</span>
+        </div>, host())}
+      {dlg && createPortal(
+        <div className="modal" onClick={() => close(false)}>
+          <div className="dialog" role="alertdialog" aria-label={dlg.title} onClick={(e) => e.stopPropagation()}>
+            <span className={`dicon ${dlg.danger ? 'danger' : ''}`}><Icon n={dlg.danger ? 'warn' : 'info'} s={26} /></span>
+            <h3>{dlg.title}</h3>
+            {dlg.body && <p>{dlg.body}</p>}
+            <div className="dbtns">
+              <button className="btn" onClick={() => close(true)}>{dlg.confirmLabel || 'تأكيد'}</button>
+              <button className="btn3" onClick={() => close(false)}>{dlg.cancelLabel || 'إلغاء'}</button>
+            </div>
+          </div>
+        </div>, host())}
     </TC.Provider>
   );
 }
@@ -134,11 +165,12 @@ export function Sheet({ children, onClose, title }: { children: React.ReactNode;
   );
 }
 
+const LabelCtx = createContext('');
 export function Field({ label, error, children }: { label: string; error?: string; children: React.ReactNode }) {
   return (
     <div className="field">
       <label className="label">{label}</label>
-      {children}
+      <LabelCtx.Provider value={label}>{children}</LabelCtx.Provider>
       {error && <span className="errtext">{error}</span>}
     </div>
   );
@@ -163,11 +195,29 @@ export function Chips({ options, value, onChange, multi }: { options: string[]; 
 }
 
 export function Select({ value, onChange, options, placeholder = 'اختر', error, disabled }: { value: string; onChange: (v: string) => void; options: string[]; placeholder?: string; error?: boolean; disabled?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const label = useContext(LabelCtx);
   return (
-    <select className={`select ${value ? '' : 'empty'} ${error ? 'err' : ''}`} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
-      <option value="">{placeholder}</option>
-      {options.map((o) => <option key={o} value={o}>{o}</option>)}
-    </select>
+    <>
+      <button type="button" className={`select ${value ? '' : 'empty'} ${error ? 'err' : ''}`} disabled={disabled} aria-haspopup="listbox" onClick={() => setOpen(true)}>
+        <span className="sv">{value || placeholder}</span>
+        <Icon n="chevdown" s={18} />
+      </button>
+      {open && createPortal(
+        <div className="overlay" onClick={() => setOpen(false)}>
+          <div className="sheet" role="listbox" aria-label={label || placeholder} onClick={(e) => e.stopPropagation()}>
+            <div className="grab" />
+            <h2 className="h3" style={{ fontSize: 17, margin: '2px 0 4px' }}>{label || placeholder}</h2>
+            <div className="optlist">
+              {options.map((o) => (
+                <button type="button" key={o} role="option" aria-selected={o === value} className={`opt ${o === value ? 'on' : ''}`} onClick={() => { onChange(o); setOpen(false); }}>
+                  <span>{o}</span>{o === value && <Icon n="check" s={20} />}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>, host())}
+    </>
   );
 }
 
@@ -208,7 +258,7 @@ export function OfferCard({ o, onAsk, askLabel = 'اطلب العرض' }: { o: O
     <div className="card">
       <div className="row">
         <span className={`pill ${women ? 'women' : 'men'}`}>العرض {toArDigits(o.id)}</span>
-        <b style={{ flex: 1, textAlign: 'start', fontSize: 14 }}>{o.headline}</b>
+        <b style={{ flex: 1, textAlign: 'start', fontSize: 14 }}>{o.displayName ? `${o.displayName} · ` : ''}{o.headline}</b>
         {o.isNew && <span className="pill gold">جديد</span>}
       </div>
       <div className="chips" style={{ gap: 6 }}>{o.tags.map((t, i) => <span className="tag" key={i}>{toArDigits(t)}</span>)}</div>

@@ -105,7 +105,7 @@ export function OfferDetail() {
       <TopBar title={`العرض ${toArDigits(offer.id)}`} sub={office.name} back right={<span className={`pill ${women ? 'women' : 'men'}`}>{women ? 'امرأة' : 'رجل'}</span>} />
       <div className="scroll"><div className="pad">
         <div className="card gold">
-          <b>{offer.headline}</b>
+          <b>{offer.displayName ? `${offer.displayName} · ` : ''}{offer.headline}</b>
           <div className="chips" style={{ gap: 6 }}>{offer.tags.map((t, i) => <span className="tag" key={i}>{toArDigits(t)}</span>)}</div>
           {opposite && <div className="row"><span>نسبة التوافق التقديرية</span><b style={{ color: 'var(--green)' }}>{toArDigits(score)}٪</b></div>}
         </div>

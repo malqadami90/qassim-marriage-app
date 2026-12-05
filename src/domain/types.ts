@@ -69,6 +69,7 @@ export interface Offer {
   tags: string[];
   isNew?: boolean;
   linkedUserId?: string;
+  displayName?: string;
   country?: string; height?: string; weight?: string; skin?: string; beauty?: string; tribeName?: string;
   acceptsPolygamy?: string; hasChildren?: string; childrenCount?: string;
   score?: number;

@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useStore, coordination, interests, offers as offerApi, session, getState } from '../store';
 import { buildInterestCard, toArDigits } from '../domain/rules';
 import { MarriageForm, Offer } from '../domain/types';
-import { Field, Icon, Select, Sheet, TopBar, useToast, useUser, relDays } from '../ui/kit';
+import { Field, Icon, Select, Sheet, TopBar, useConfirm, useToast, useUser, relDays } from '../ui/kit';
 import { UnreadBell } from './Browse';
 
 const STAGES = ['استلام', 'جلسة وساطة', 'موافقة الطرفين', 'عقد القران'];
@@ -16,6 +16,7 @@ export function CoordinatorHome() {
   const u = useUser()!;
   const nav = useNavigate();
   const { show } = useToast();
+  const confirm = useConfirm();
   const [tab, setTab] = useState<'handover' | 'active' | 'offers'>('handover');
   const [closing, setClosing] = useState<string | null>(null);
   const [note, setNote] = useState('');
@@ -49,9 +50,9 @@ export function CoordinatorHome() {
               <div className="row"><b>{c.maskedSub} ← العرض {toArDigits(i.toOfferId)}</b><span className="pill green">موافقة مبدئية</span></div>
               <div className="muted">{toArDigits(c.age)} سنة · {c.marital} · {c.city} · {c.job} · توافق {toArDigits(c.score)}٪</div>
               {i.message && <p className="p">«{i.message}»</p>}
-              <button className="btn-sm" onClick={() => {
+              <button className="btn-sm" onClick={async () => {
                 const w = coordination.duplicateWarning(i.toOfferId, u.id);
-                if (w && !confirm(`تنبيه: المنسق ${w.coordinatorName} نسّق هذا العرض سابقًا (${toArDigits(w.attempts)} محاولات). متابعة؟`)) return;
+                if (w && !(await confirm({ title: 'تنبيه: عرض سبق تنسيقه', body: `المنسق ${w.coordinatorName} نسّق هذا العرض سابقًا (${toArDigits(w.attempts)} محاولات). هل تريد المتابعة؟`, confirmLabel: 'متابعة التنسيق' }))) return;
                 interests.startHandover(i.id); show('بدأ التنسيق'); setTab('active');
               }}>ابدأ التنسيق</button>
             </div>); })}
@@ -68,11 +69,11 @@ export function CoordinatorHome() {
               <div className="tl"><span className={`dot ${c.termsAcceptedAt ? '' : 'off'}`}>{c.termsAcceptedAt ? <Icon n="check" s={14} /> : '٢'}</span><span className="p">إقرار الرجل بالشروط</span></div>
               <div className="tl"><span className={`dot ${c.formSubmittedAt ? '' : 'off'}`}>{c.formSubmittedAt ? <Icon n="check" s={14} /> : '٣'}</span><span className="p">نموذج بيانات الزواج</span></div>
               <div className="tl"><span className={`dot ${c.dataSharedAt ? '' : 'off'}`}>{c.dataSharedAt ? <Icon n="check" s={14} /> : '٤'}</span><span className="p">مشاركة البيانات مع الفتاة</span></div>
-              {!c.womanConfirmedAt && <button className="btn-sm" onClick={() => { if (confirm('هل تواصلتِ مع الفتاة وأكّدت موافقتها النهائية؟ سيصل الرجلَ إشعار بقراءة الشروط وتعبئة النموذج.')) { coordination.confirmWoman(c.id); show('أُشعر الرجل بقراءة الشروط وتعبئة النموذج'); } }}><Icon n="check" s={16} /> تأكيد موافقة الفتاة النهائية</button>}
+              {!c.womanConfirmedAt && <button className="btn-sm" onClick={async () => { if (await confirm({ title: 'تأكيد موافقة الفتاة النهائية', body: 'هل تواصلتِ مع الفتاة وأكّدت موافقتها؟ سيصل الرجل إشعار لقراءة الشروط والإقرار بها ثم تعبئة نموذج بيانات الزواج.', confirmLabel: 'نعم، وافقت نهائيًا', cancelLabel: 'رجوع' })) { coordination.confirmWoman(c.id); show('أُشعر الرجل بقراءة الشروط وتعبئة النموذج'); } }}><Icon n="check" s={16} /> تأكيد موافقة الفتاة النهائية</button>}
               {c.womanConfirmedAt && !c.formSubmittedAt && <div className="banner warn">بانتظار إقرار الرجل بالشروط وتعبئته للنموذج.</div>}
               {c.formSubmittedAt && <div className="hstack">
                 <button className="btn-sm sec" style={{ flex: 1 }} onClick={() => setFormView(c.id)}>عرض النموذج</button>
-                {!c.dataSharedAt && <button className="btn-sm" style={{ flex: 1 }} onClick={() => { coordination.markShared(c.id); show('سُجّلت مشاركة البيانات مع الفتاة وأُشعر الطرفان'); }}>تمت مشاركته مع الفتاة</button>}
+                {!c.dataSharedAt && <button className="btn-sm" style={{ flex: 1 }} onClick={async () => { if (await confirm({ title: 'تأكيد مشاركة البيانات', body: 'هل شاركتِ بيانات الراغب كاملة مع الفتاة؟ سيُشعَر الطرفان بذلك.', confirmLabel: 'نعم، تمت المشاركة' })) { coordination.markShared(c.id); show('سُجّلت مشاركة البيانات مع الفتاة وأُشعر الطرفان'); } }}>تمت مشاركته مع الفتاة</button>}
               </div>}
               <div className="hstack">
                 <button className="btn-sm sec" style={{ flex: 1 }} onClick={() => { coordination.advance(c.id); }}>{c.stage >= 2 ? 'تسجيل عقد القران' : 'المرحلة التالية'}</button>
@@ -102,7 +103,7 @@ export function CoordinatorHome() {
         <Sheet onClose={() => setClosing(null)} title="إغلاق">
           <h2 className="h3" style={{ fontSize: 17 }}>إغلاق الطلب</h2>
           <textarea className="textarea" value={note} onChange={(e) => setNote(e.target.value)} placeholder="ملاحظة داخلية (لا تُعرض للأطراف)" />
-          <button className="btn" onClick={() => { coordination.close(closing, note || 'لم يتم النصيب'); setClosing(null); setNote(''); }}>تأكيد الإغلاق</button>
+          <button className="btn" onClick={() => { coordination.close(closing, note || 'لم يتم النصيب'); setClosing(null); setNote(''); show('أُغلق الطلب'); }}>تأكيد الإغلاق</button>
         </Sheet>)}
       {editing && <OfferForm offer={editing === 'new' ? undefined : editing} officeId={u.officeId!} city={u.city} onClose={() => setEditing(null)} />}
       {fv?.form && <Sheet onClose={() => setFormView(null)} title="نموذج بيانات الزواج"><FormView f={fv.form} /></Sheet>}
@@ -155,6 +156,8 @@ function OfferForm({ offer, officeId, city, onClose }: { offer?: Offer; officeId
       <div className="stack" style={{ maxHeight: '74vh', overflow: 'auto' }}>
         <h2 className="h3" style={{ fontSize: 17 }}>{offer ? `بيانات العرض ${toArDigits(offer.id)}` : 'إضافة عرض'}</h2>
         {owner && <div className="banner info"><Icon n="lock" s={18} />صاحب العرض (للمنسقة فقط): {owner.fullName} · جوال {owner.phone}</div>}
+        <Field label="الاسم الظاهر للأطراف الأخرى"><input className="input" maxLength={20} placeholder="مثال: نورة (اسم أول أو لقب فقط)" value={o.displayName || ''} onChange={(e) => set('displayName', e.target.value)} /></Field>
+        <p className="muted" style={{ margin: '-4px 0 2px' }}>هذا هو الاسم الوحيد الذي يراه الأعضاء على العرض. لا تكتب اسمًا كاملًا ولا رقمًا.</p>
         {!offer && <div className="seg"><button className={g === 'woman' ? 'on' : ''} onClick={() => setO((x) => ({ ...x, gender: 'woman', marital: 'عزباء', nationality: 'سعودية', tribe: 'قبيلية' }))}>امرأة</button><button className={g === 'man' ? 'on' : ''} onClick={() => setO((x) => ({ ...x, gender: 'man', marital: 'غير متزوج', nationality: 'سعودي', tribe: 'قبيلي' }))}>رجل</button></div>}
         <div className="grid2">
           <Field label="العمر">{txt('age', 'العمر', true)}</Field>
