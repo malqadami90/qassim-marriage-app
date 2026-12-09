@@ -13,7 +13,7 @@ export interface User {
   city: string;
   status: AccountStatus;
   payStatus: PayStatus;
-  packageId?: 'regular' | 'women';
+  packageId?: PackageId;
   subscriptionNumber?: string;
   subscriptionExpiry?: number;
   createdAt: number;
@@ -21,7 +21,17 @@ export interface User {
   demo?: boolean;
   rejectReason?: string;
   profile?: Profile;
+  idNumber?: string;
+  idPhoto?: string;
+  idChecks?: string;            // ملخص الفحص الآلي
+  idVerifiedAt?: number;        // تحقق الإدارة اليدوي من مطابقة الهوية
+  termsAcceptedAt?: number;     // إقرار الشروط عند التسجيل
+  restrictionId?: string;       // تقييد من منسق
+  suspension?: { reason: string; at: number; by: string }; // إيقاف منسقة من الإدارة
+  coordRating?: { stars: number; note: string; at: number }; // تقييم الإدارة (يظهر للمنسقة فقط)
 }
+
+export type PackageId = 'regular' | 'women' | 'basic';
 
 export interface Profile {
   age: number;
@@ -49,6 +59,8 @@ export interface Office {
   weddings: number;
   clients: number;
   initial: string;
+  visits: number;
+  tickerOn: boolean;
 }
 
 export interface Offer {
@@ -73,6 +85,7 @@ export interface Offer {
   country?: string; height?: string; weight?: string; skin?: string; beauty?: string; tribeName?: string;
   acceptsPolygamy?: string; hasChildren?: string; childrenCount?: string;
   score?: number;
+  restricted?: boolean;
   status: 'active' | 'hidden' | 'married';
   createdAt: number;
 }
@@ -103,7 +116,9 @@ export interface Interest {
 
 export interface Coordination {
   id: string;
-  source: 'consult' | 'interest';
+  source: 'consult' | 'interest' | 'coordinator';
+  manOfferId?: number;   // رجل من العروض (بدون حساب) ينسّق له المنسق
+  manLabel?: string;
   initiatorId: string; // العضو الذي بدأ
   offerId: number;
   otherUserId?: string; // صاحب العرض إن كان له حساب
@@ -116,6 +131,8 @@ export interface Coordination {
   createdAt: number;
   updatedAt: number;
   note?: string;
+  lockUntil?: number;          // قفل التنسيق للرجل ١٠ أيام
+  lockReleasedAt?: number;     // رفع القفل يدويًا من المنسقة
   womanConfirmedAt?: number;   // موافقة الفتاة النهائية (تؤكدها المنسقة بعد التواصل معها)
   termsAcceptedAt?: number;    // إقرار الرجل بالشروط
   formSubmittedAt?: number;    // تعبئة نموذج بيانات الزواج
@@ -202,9 +219,14 @@ export interface Draft {
   country: string; height: string; weight: string; skin: string; beauty: string; tribeName: string;
   acceptsPolygamy: string; hasChildren: string; childrenCount: string; mediatorId: string;
   terms: boolean;
-  packageId: 'regular' | 'women';
+  packageId: PackageId;
+  idNumber: string; idPhoto: string; idChecks: string; termsAcceptedAt: number;
   payMethod: 'mada' | 'applepay' | 'card';
 }
+
+export interface Banner { id: string; title: string; subtitle: string; theme: 'green' | 'gold' | 'rose' | 'blue'; image?: string; link?: string; active: boolean; createdAt: number }
+export interface Restriction { id: string; offerId: number; userId?: string; gender: Gender; label: string; byId: string; byName: string; reason: string; at: number; liftedAt?: number; liftedBy?: string }
+export interface Marriage { id: string; officeId: string; at: number }
 
 export interface AppState {
   version: number;
@@ -221,6 +243,10 @@ export interface AppState {
   blocks: Block[];
   reports: Report[];
   chat: ChatMsg[];
+  banners: Banner[];
+  restrictions: Restriction[];
+  marriages: Marriage[];
+  visitLog: Record<string, number>;
   sessionUserId: string | null;
   clockOffsetDays: number;
   counters: { interest: number; sub: number; coord: number; id: number };
@@ -234,6 +260,9 @@ export const CONFIG = {
   MAX_PER_WEEK: 5,
   MESSAGE_MAX_CHARS: 200,
   SHOW_FIRST_NAME: false,
+  COORD_LOCK_DAYS: 10,
+  SUGGEST_MIN_SCORE: 85,
+  VISIT_DEDUPE_MIN: 30,
 };
 
 export interface InterestCard {

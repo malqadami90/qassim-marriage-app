@@ -2,7 +2,10 @@ import React, { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { registration, useStore, session, getState } from '../store';
 import { Chips, Field, PasswordInput, PhoneInput, Rings, Select, TopBar, useToast, useUser, Icon } from '../ui/kit';
-import { toArDigits } from '../domain/rules';
+import { toArDigits, PACKAGES } from '../domain/rules';
+import { TERMS } from '../domain/terms';
+import { validNationalId } from '../domain/idcheck';
+import { IdUpload } from '../ui/IdUpload';
 
 const CITIES = ['بريدة', 'عنيزة', 'الرس', 'البكيرية', 'المذنب', 'البدائع', 'رياض الخبراء', 'الأسياح', 'عيون الجواء', 'الشماسية', 'القصيم (أخرى)', 'خارج القصيم'];
 const SKINS = ['بيضاء', 'حنطية', 'قمحية', 'سمراء', 'داكنة'];
@@ -14,8 +17,8 @@ const EDU = ['ثانوي', 'دبلوم تقني', 'بكالوريوس', 'ماج�
 function Head({ step, title, back }: { step: number; title: string; back: string }) {
   return (
     <div style={{ background: 'var(--green)' }}>
-      <TopBar title={title} sub={`الخطوة ${toArDigits(step)} من ٥`} back={back} />
-      <div className="steps" style={{ padding: '0 18px 14px' }}>{[1, 2, 3, 4, 5].map((i) => <i key={i} className={i <= step ? 'on' : ''} />)}</div>
+      <TopBar title={title} sub={`الخطوة ${toArDigits(step)} من ٦`} back={back} />
+      <div className="steps" style={{ padding: '0 18px 14px' }}>{[1, 2, 3, 4, 5, 6].map((i) => <i key={i} className={i <= step ? 'on' : ''} />)}</div>
     </div>
   );
 }
@@ -47,7 +50,6 @@ export function Register() {
       <Head step={1} title="إنشاء حساب" back="/login" />
       <div className="scroll"><div className="pad">
         <p className="muted center">البيانات الشخصية تظهر لمشرف المكتب فقط ولا تظهر لزوار الموقع</p>
-        <Field label="الباقة"><Select value={d.packageId} disabled onChange={() => {}} options={[]} placeholder={women ? 'باقة النساء (شهر واحد) — ١٠٠ ريال' : 'الباقة الأعلى (٨ أشهر) — ٥٠٠ ريال'} /></Field>
         <Field label="الجنس">
           <Select value={women ? 'أنثى' : 'ذكر'} options={['ذكر', 'أنثى']} onChange={(v) => v === 'أنثى'
             ? set({ gender: 'woman', packageId: 'women', marital: '', nationality: 'سعودية', tribe: '', housing: '' })
@@ -58,11 +60,6 @@ export function Register() {
         <Field label="كلمة المرور (٤ أحرف على الأقل)" error={errs.password}><PasswordInput value={d.password} onChange={(v) => set({ password: v })} placeholder="كلمة المرور" /></Field>
         <Field label="الدولة"><Select value={d.country} onChange={(v) => set({ country: v })} options={['السعودية', 'الإمارات', 'الكويت', 'البحرين', 'قطر', 'عُمان', 'اليمن', 'مصر', 'السودان', 'أخرى']} /></Field>
         <Field label="المدينة" error={errs.city}><Select error={!!errs.city} value={d.city} onChange={(v) => set({ city: v })} options={CITIES} placeholder="اختر المدينة" /></Field>
-        <label className="hstack" style={{ alignItems: 'flex-start' }}>
-          <input type="checkbox" checked={d.terms} onChange={(e) => set({ terms: e.target.checked })} style={{ width: 22, height: 22, marginTop: 4 }} />
-          <span className="p">أوافق على الشروط والأحكام وسياسة الخصوصية، وأقرّ بأن رقمي لن يُعرض لأي عضو وأن التواصل يتم عبر المنسقة.</span>
-        </label>
-        {errs.terms && <span className="errtext">{errs.terms}</span>}
       </div></div>
       <div className="fixedbar"><button className="btn" onClick={() => next('/register/2', () => {
         const e: Record<string, string> = {};
@@ -71,7 +68,6 @@ export function Register() {
         else if (registration.phoneTaken(d.phone)) e.phone = 'هذا الرقم مسجّل مسبقًا. جرّب تسجيل الدخول.';
         if (d.password.length < 4) e.password = 'كلمة المرور قصيرة.';
         if (!d.city) e.city = 'اختر المدينة.';
-        if (!d.terms) e.terms = 'يلزم الموافقة على الشروط للمتابعة.';
         return e;
       })}>التالي</button></div>
     </>
@@ -150,33 +146,103 @@ export function Register() {
         if (!d.mediatorId) e.mediatorId = 'اختر الوسيط/ة أو «بدون وسيط».';
         if (!d.preferredCities.length) e.wanted = 'اختر مدينة واحدة على الأقل.';
         return e;
-      })}>التالي: الاشتراك والدفع</button></div>
+      })}>التالي: اختيار الباقة</button></div>
     </>
   );
 
   if (n === 4) {
-    const price = d.packageId === 'women' ? 100 : 500;
+    const list: ('basic' | 'regular' | 'women')[] = women ? ['women'] : ['basic', 'regular'];
+    const cur = list.includes(d.packageId) ? d.packageId : list[list.length - 1];
+    return (
+      <>
+        <Head step={4} title="اختر باقتك" back={me && me.payStatus === 'unpaid' ? '/login' : '/register/3'} />
+        <div className="scroll"><div className="pad">
+          {me && me.payStatus === 'unpaid' && <div className="banner warn">أكمل اختيار الباقة وسداد الرسوم لإرسال طلب التسجيل للمراجعة.</div>}
+          {list.map((k) => {
+            const P = PACKAGES[k];
+            const feats = k === 'basic'
+              ? [['check', 'استلام إشعارات التوافق مع مواصفاتك'], ['check', 'معرفة نسبة التوافق مع كل مقترح'], ['close', 'لا يتيح تصفّح بيانات الراغبات'], ['close', 'لا يتيح إبداء الاهتمام ونقل الطلب للمنسقة']]
+              : k === 'regular'
+                ? [['check', 'تصفّح كامل لعروض المكاتب'], ['check', 'إبداء الاهتمام ونقل الطلب للمنسقة'], ['check', 'تنسيق كامل حتى عقد القران'], ['check', 'إشعارات التوافق']]
+                : [['check', 'استقبال طلبات الاهتمام والرد عليها'], ['check', 'تنسيق المنسقة معك بعد موافقتك المبدئية'], ['check', 'خصوصية كاملة لرقمك واسمك']];
+            const on = cur === k;
+            return (
+              <button key={k} type="button" data-pkg={k} className={`pkg ${on ? 'on' : ''}`} onClick={() => set({ packageId: k })} aria-pressed={on}>
+                <div className="row"><b>{P.label}</b><span className={`pill ${k === 'regular' ? 'gold' : 'green'}`}>{P.durationLabel}</span></div>
+                <div className="big">{toArDigits(P.price)} <small>ريال</small></div>
+                <ul className="flist">{feats.map(([ic, t], i) => <li key={i} className={ic === 'close' ? 'no' : ''}><Icon n={ic} s={16} />{t}</li>)}</ul>
+                {k === 'regular' && !women && <span className="ribbon">الأكثر اكتمالًا</span>}
+              </button>
+            );
+          })}
+          {!women && <p className="muted center">يمكنك البدء بباقة التوافق (٢٠٠ ريال) والترقية للباقة الأعلى (٥٠٠ ريال) في أي وقت.</p>}
+        </div></div>
+        <div className="fixedbar"><button className="btn" onClick={() => { set({ packageId: cur }); nav('/register/5'); }}>التالي: الشروط والهوية</button></div>
+      </>
+    );
+  }
+
+  if (n === 5) {
+    const agreed = d.termsAcceptedAt > 0;
+    const idErr = errs.id;
+    return (
+      <>
+        <Head step={5} title="الشروط والهوية" back="/register/4" />
+        <div className="scroll"><div className="pad">
+          <p className="sec-title">الشروط والأحكام</p>
+          <div className="terms" tabIndex={0}>
+            {TERMS.map((t, i) => (<div key={i}><h4>{toArDigits(i + 1)}. {t.title}</h4><ul>{t.items.map((x, k) => <li key={k}>{x}</li>)}</ul></div>))}
+          </div>
+          <label className="hstack" style={{ alignItems: 'flex-start' }}>
+            <input type="checkbox" data-testid="agree" checked={agreed} onChange={(e) => set({ termsAcceptedAt: e.target.checked ? Date.now() : 0 })} style={{ width: 22, height: 22, marginTop: 4 }} />
+            <span className="p">قرأتُ الشروط والأحكام وسياسة الخصوصية، وأقرّ بها وأوافق عليها، وأعلم أن رقمي لن يُعرض لأي عضو وأن التواصل يتم عبر المنسقة.</span>
+          </label>
+          {errs.terms && <span className="errtext">{errs.terms}</span>}
+
+          <p className="sec-title">توثيق الهوية</p>
+          <p className="muted">نطلب الهوية الوطنية لضمان جدّية الأعضاء وسلامة الجميع. تظهر لإدارة المكتب فقط ولا تُعرض لأي عضو.</p>
+          <Field label="رقم الهوية الوطنية / الإقامة (١٠ أرقام)" error={errs.idNumber}>
+            <input className={`input ${errs.idNumber ? 'err' : ''}`} data-testid="id-number" inputMode="numeric" maxLength={10} value={d.idNumber}
+              onChange={(e) => set({ idNumber: e.target.value.replace(/\D/g, '').slice(0, 10) })} placeholder="١٠ أرقام" />
+          </Field>
+          <Field label="صورة الهوية (الوجه الأمامي) *" error={errs.idPhoto}>
+            <IdUpload value={d.idPhoto} onChange={(photo, sum) => set({ idPhoto: photo, idChecks: sum })} />
+          </Field>
+          {idErr && <span className="errtext">{idErr}</span>}
+        </div></div>
+        <div className="fixedbar"><button className="btn" onClick={() => next('/register/6', () => {
+          const e: Record<string, string> = {};
+          if (!agreed) e.terms = 'يلزم الإقرار بالشروط والأحكام للمتابعة.';
+          if (!validNationalId(d.idNumber)) e.idNumber = 'رقم الهوية غير صحيح. تحقق من الأرقام (١٠ أرقام تبدأ بـ ١ أو ٢).';
+          if (!d.idPhoto) e.idPhoto = 'أرفق صورة هوية واضحة.';
+          return e;
+        })}>التالي: الدفع</button></div>
+      </>
+    );
+  }
+
+  if (n === 6) {
+    const P = PACKAGES[d.packageId];
     const pay = () => {
       const r = registration.completePayment(me && me.payStatus === 'unpaid' ? me.id : undefined);
       if (!r.ok) return show(r.reason, true);
-      nav('/register/5', { replace: true });
+      nav('/register/7', { replace: true });
     };
     return (
       <>
-        <Head step={4} title="الاشتراك والدفع" back={me && me.payStatus === 'unpaid' ? '/login' : '/register/3'} />
+        <Head step={6} title="الدفع" back="/register/5" />
         <div className="scroll"><div className="pad">
-          {me && me.payStatus === 'unpaid' && <div className="banner warn">أكمل سداد الرسوم لإرسال طلب التسجيل للمراجعة.</div>}
           <div className="card gold">
-            <div className="row"><b>{d.packageId === 'women' ? 'باقة النساء' : 'الباقة الأعلى'}</b><span className="pill gold">{d.packageId === 'women' ? 'شهر واحد' : '٨ أشهر'}</span></div>
-            <div className="big">{toArDigits(price)} ريال</div>
-            <p className="p">{d.gender === 'woman' ? 'استقبال طلبات الاهتمام والرد عليها، وتنسيق المنسقة معك بعد موافقتك المبدئية.' : 'وصول كامل لعروض مكاتب القصيم وإبداء الاهتمام، وتنسيق المنسقة معك بعد الموافقة المبدئية.'}</p>
+            <div className="row"><b>{P.label}</b><span className="pill gold">{P.durationLabel}</span></div>
+            <div className="big">{toArDigits(P.price)} ريال</div>
+            <p className="p">{P.short}</p>
           </div>
           <Field label="طريقة الدفع (محاكاة)">
             <div className="chips">{([['mada','مدى'],['applepay','Apple Pay'],['card','بطاقة ائتمانية']] as const).map(([k,l]) => <button key={k} className={`chip ${d.payMethod===k?'on':''}`} onClick={() => set({ payMethod: k })}>{l}</button>)}</div>
           </Field>
           <div className="banner demo">الدفع تجريبي: لن يُخصم أي مبلغ فعلي. يُرسل الطلب بعد السداد إلى مراجعة المكتب.</div>
         </div></div>
-        <div className="fixedbar"><button className="btn" onClick={pay}><Icon n="lock" /> ادفع {toArDigits(price)} ريال</button></div>
+        <div className="fixedbar"><button className="btn" onClick={pay}><Icon n="lock" /> ادفع {toArDigits(P.price)} ريال</button></div>
       </>
     );
   }
@@ -184,9 +250,9 @@ export function Register() {
   return (
     <div className="scroll">
       <div className="hero" style={{ padding: '60px 24px 40px', textAlign: 'center' }}><Rings s={48} /><h1 style={{ margin: '14px 0 4px' }}>تم استلام طلبك</h1>
-        <p style={{ margin: 0, color: 'var(--gold2)' }}>سيراجع المكتب بياناتك ويفعّل حسابك</p></div>
+        <p style={{ margin: 0, color: 'var(--gold2)' }}>سيراجع المكتب بياناتك وهويتك ويفعّل حسابك</p></div>
       <div className="pad">
-        <div className="card mint"><p className="p">تم السداد وإرسال طلب التسجيل. سنشعرك عند اعتماد الحساب، وحتى ذلك الحين يمكنك تصفّح الخطوات التالية.</p></div>
+        <div className="card mint"><p className="p">تم السداد وإرسال طلب التسجيل. سنشعرك عند اعتماد الحساب، وحتى ذلك الحين يمكنك متابعة حالة الطلب.</p></div>
         <Link to="/pending" className="btn">متابعة حالة الطلب</Link>
       </div>
     </div>

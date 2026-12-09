@@ -131,7 +131,7 @@ export function BottomNav() {
     { to: '/interests', label: 'الاهتمامات', icon: 'sparkle', cnt: pending },
     { to: '/coordination', label: 'الوساطة', icon: 'headset' },
     { to: '/account', label: 'حسابي', icon: 'user' },
-  ];
+  ].filter((i) => !(u.packageId === 'basic' && (i.to === '/matches' || i.to === '/interests')));
   return (
     <nav className="bnav" aria-label="التنقل">
       {items.map((it) => (

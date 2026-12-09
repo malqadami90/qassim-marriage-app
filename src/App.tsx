@@ -4,7 +4,7 @@ import { ToastProvider, RequireAuth, homeFor, useUser } from './ui/kit';
 import { DemoPanel } from './screens/Demo';
 import { Login } from './screens/Login';
 import { Register, VideoScreen, Pending } from './screens/Register';
-import { Home, OfficeScreen, OfferDetail, Matches } from './screens/Browse';
+import { Home, OfficeScreen, OfferDetail, Matches, UpgradeScreen, SuggestTeaser } from './screens/Browse';
 import { Agreement } from './screens/Agreement';
 import { Coordination } from './screens/CoordinationScreen';
 import { InterestsList, InterestDetail, InterestCompose } from './screens/Interests';
@@ -40,6 +40,8 @@ export function App() {
             <Route path="/home" element={<RequireAuth roles={man}><Home /></RequireAuth>} />
             <Route path="/office/:id" element={<RequireAuth roles={man}><OfficeScreen /></RequireAuth>} />
             <Route path="/offer/:id" element={<RequireAuth roles={man}><OfferDetail /></RequireAuth>} />
+            <Route path="/upgrade" element={<RequireAuth roles={['man']}><UpgradeScreen /></RequireAuth>} />
+            <Route path="/suggest/:id" element={<RequireAuth roles={['man']}><SuggestTeaser /></RequireAuth>} />
             <Route path="/agreement/:id" element={<RequireAuth roles={['man']}><Agreement /></RequireAuth>} />
             <Route path="/matches" element={<RequireAuth roles={man}><Matches /></RequireAuth>} />
             <Route path="/coordination" element={<RequireAuth roles={man}><Coordination /></RequireAuth>} />

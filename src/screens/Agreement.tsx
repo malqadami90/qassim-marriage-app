@@ -4,6 +4,7 @@ import { useStore, coordination } from '../store';
 import { TERMS } from '../domain/terms';
 import { MarriageForm } from '../domain/types';
 import { Field, Icon, Select, TopBar, useToast, useUser } from '../ui/kit';
+import { IdUpload } from '../ui/IdUpload';
 import { toArDigits } from '../domain/rules';
 
 const SKINS = ['بيضاء', 'حنطية', 'قمحية', 'سمراء', 'داكنة'];
@@ -11,26 +12,6 @@ const YN = ['نعم', 'لا'];
 const YNA = ['نعم', 'لا', 'لا يهم'];
 const EDU = ['ثانوي', 'دبلوم', 'جامعي', 'ماجستير', 'دكتوراه'];
 const CITIES = ['بريدة', 'عنيزة', 'الرس', 'البكيرية', 'المذنب', 'البدائع', 'رياض الخبراء', 'الأسياح', 'أي مدينة', 'خارج القصيم'];
-
-/** تصغير صورة البطاقة قبل حفظها محليًا */
-function shrink(file: File): Promise<string> {
-  return new Promise((res, rej) => {
-    const fr = new FileReader();
-    fr.onload = () => {
-      const img = new Image();
-      img.onload = () => {
-        const k = Math.min(1, 900 / Math.max(img.width, img.height));
-        const c = document.createElement('canvas'); c.width = img.width * k; c.height = img.height * k;
-        c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
-        res(c.toDataURL('image/jpeg', 0.7));
-      };
-      img.onerror = () => rej(new Error('img'));
-      img.src = String(fr.result);
-    };
-    fr.onerror = () => rej(new Error('read'));
-    fr.readAsDataURL(file);
-  });
-}
 
 export function Agreement() {
   const { id } = useParams();
@@ -160,11 +141,7 @@ export function Agreement() {
         <p className="sec-title">التوقيع والهوية</p>
         <Field label="التوقيع (اكتب اسمك كتوقيع إلكتروني) *">{I('signature', 'اسمك', false, 60)}</Field>
         <Field label="صورة من البطاقة *">
-          <input className="input" type="file" accept="image/*" style={{ paddingTop: 12 }} onChange={async (e) => {
-            const file = e.target.files?.[0]; if (!file) return;
-            try { set('idPhoto', await shrink(file)); } catch { show('تعذّر قراءة الصورة', true); }
-          }} />
-          {f.idPhoto && <img alt="البطاقة" src={f.idPhoto} style={{ width: '100%', borderRadius: 10, marginTop: 6, border: '1px solid var(--line)' }} />}
+          <IdUpload value={f.idPhoto || ''} onChange={(photo) => set('idPhoto', photo)} />
         </Field>
         {errs && <span className="errtext">{errs}</span>}
       </div></div>

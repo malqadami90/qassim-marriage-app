@@ -2,13 +2,13 @@ import { useSyncExternalStore } from 'react';
 import { makeSeed, emptyDraft } from './domain/seed';
 import {
   MarriageForm,
-  AppState, CONFIG, Coordination, Draft, Interest, Notification, Offer, User, Profile,
+  AppState, CONFIG, Coordination, Draft, Interest, Notification, Offer, User, Profile, Banner, PackageId,
 } from './domain/types';
-import { DAY, canSendInterest, containsContactInfo, gatekeeper, toArDigits } from './domain/rules';
+import { DAY, PACKAGES, canSendInterest, containsContactInfo, gatekeeper, toArDigits } from './domain/rules';
 import { matchScore } from './domain/match';
 
 const KEY = 'qmo.state.v2';
-const SEED_VERSION = 1;
+const SEED_VERSION = 2;
 
 function load(): AppState {
   try {
@@ -70,15 +70,12 @@ export const session = {
     const p = phone.replace(/\D/g, '').replace(/^966/, '').replace(/^0/, '');
     const u = state.users.find((x) => x.phone === p);
     if (!u || u.password !== password) return fail('رقم الجوال أو كلمة المرور غير صحيحة.');
+    if (u.status === 'suspended') {
+      return fail(u.role === 'coordinator'
+        ? 'تم إيقاف حسابك مؤقتًا من إدارة التطبيق. للاستفسار تواصل مع الإدارة.'
+        : 'تم تقييد حسابك ولا يمكنك الدخول حاليًا. للاستفسار تواصل مع إدارة مكتب القصيم للزواج.');
+    }
     update((s) => { s.sessionUserId = u.id; log(s, u.id, 'تسجيل دخول'); });
-    return { ok: true, data: u };
-  },
-  loginOtp(phone: string, code: string): Result<User> {
-    const p = phone.replace(/\D/g, '').replace(/^966/, '').replace(/^0/, '');
-    const u = state.users.find((x) => x.phone === p);
-    if (!u) return fail('رقم الجوال غير مسجّل.');
-    if (!/^\d{4}$/.test(code)) return fail('رمز التحقق من ٤ أرقام.');
-    update((s) => { s.sessionUserId = u.id; log(s, u.id, 'تسجيل دخول برمز التحقق'); });
     return { ok: true, data: u };
   },
   switchTo(id: string) { update((s) => { s.sessionUserId = id; }); },
@@ -118,8 +115,10 @@ export const registration = {
   /** الدفع المحاكى ثم إنشاء الحساب بحالة «بانتظار المراجعة» */
   completePayment(existingUserId?: string): Result<User> {
     const d = state.draft;
-    const price = d.packageId === 'women' ? 100 : 500;
-    const days = d.packageId === 'women' ? 30 : 240;
+    const price = PACKAGES[d.packageId].price;
+    const days = PACKAGES[d.packageId].days;
+    if (!d.termsAcceptedAt) return fail('يلزم الإقرار بالشروط والأحكام قبل الدفع.');
+    if (!d.idPhoto || !d.idNumber) return fail('أرفق الهوية الوطنية وأدخل رقمها قبل الدفع.');
     let created: User | undefined;
     update((s) => {
       const sub = `QAS-2026-${String(++s.counters.sub).padStart(3, '0')}`;
@@ -133,11 +132,13 @@ export const registration = {
       if (u) {
         u.status = 'pending_review'; u.payStatus = 'paid'; u.packageId = d.packageId; u.subscriptionNumber = sub;
         u.subscriptionExpiry = now() + days * DAY;
+        u.idNumber = d.idNumber; u.idPhoto = d.idPhoto; u.idChecks = d.idChecks; u.termsAcceptedAt = d.termsAcceptedAt;
       } else {
         u = {
           id: uid(s, 'u_'), role: d.gender, phone: d.phone, password: d.password, fullName: d.fullName, city: d.city,
           status: 'pending_review', payStatus: 'paid', packageId: d.packageId, subscriptionNumber: sub,
           subscriptionExpiry: now() + days * DAY, createdAt: now(), profile,
+          idNumber: d.idNumber, idPhoto: d.idPhoto, idChecks: d.idChecks, termsAcceptedAt: d.termsAcceptedAt,
         };
         s.users.push(u);
       }
@@ -154,7 +155,9 @@ export const registration = {
 
 /* ---------- الإدارة ---------- */
 export const admin = {
-  approve(userId: string) {
+  approve(userId: string): Result {
+    const cur = state.users.find((x) => x.id === userId);
+    if (cur?.idPhoto && !cur.idVerifiedAt) return fail('راجع صورة الهوية وطابقها مع الاسم والرقم، ثم اعتمد مطابقة الهوية قبل اعتماد الحساب.');
     update((s) => {
       const u = s.users.find((x) => x.id === userId);
       if (!u) return;
@@ -162,6 +165,7 @@ export const admin = {
       notify(s, u.id, 'info', 'تم اعتماد حسابك', 'راجع مكتب القصيم للزواج بياناتك واعتمد حسابك. يمكنك الآن استعراض المكاتب وإبداء الاهتمام.', '/home');
       log(s, state.sessionUserId || 'u_admin', 'اعتماد حساب', u.subscriptionNumber);
     });
+    return { ok: true };
   },
   reject(userId: string, reason: string): Result {
     if (!reason.trim()) return fail('سبب الرفض إلزامي.');
@@ -189,6 +193,45 @@ export const admin = {
     });
     return { ok: true };
   },
+  verifyId(userId: string, ok: boolean) {
+    update((s) => { const u = s.users.find((x) => x.id === userId); if (u) { u.idVerifiedAt = ok ? now() : undefined; log(s, state.sessionUserId || 'u_admin', ok ? 'اعتماد مطابقة الهوية' : 'إلغاء اعتماد الهوية', u.subscriptionNumber); } });
+  },
+  /** تقييم المنسقة — يظهر للمنسقة فقط */
+  rate(coordinatorId: string, stars: number, note: string) {
+    update((s) => {
+      const u = s.users.find((x) => x.id === coordinatorId);
+      if (!u) return;
+      u.coordRating = { stars, note: note.trim(), at: now() };
+      notify(s, u.id, 'rating', 'تقييم جديد من الإدارة', `قيّمت الإدارة أداءك بـ ${toArDigits(stars)} من ٥${note.trim() ? ': ' + note.trim() : '.'}`, '/coordinator');
+      log(s, state.sessionUserId || 'u_admin', `تقييم منسقة (${stars}/5)`, u.fullName);
+    });
+  },
+  suspendCoordinator(coordinatorId: string, reason: string): Result {
+    if (!reason.trim()) return fail('سبب الإيقاف إلزامي.');
+    update((s) => {
+      const u = s.users.find((x) => x.id === coordinatorId);
+      if (!u) return;
+      u.status = 'suspended'; u.suspension = { reason: reason.trim(), at: now(), by: state.sessionUserId || 'u_admin' };
+      log(s, state.sessionUserId || 'u_admin', `إيقاف منسقة: ${reason.trim()}`, u.fullName);
+    });
+    return { ok: true };
+  },
+  reactivateCoordinator(coordinatorId: string) {
+    update((s) => {
+      const u = s.users.find((x) => x.id === coordinatorId);
+      if (!u) return;
+      u.status = 'active'; u.suspension = undefined;
+      log(s, state.sessionUserId || 'u_admin', 'إعادة تفعيل منسقة', u.fullName);
+    });
+  },
+  /** البنرات الإعلانية */
+  addBanner(b: Omit<Banner, 'id' | 'createdAt' | 'active'>): Result {
+    if (!b.title.trim()) return fail('اكتب عنوان الإعلان.');
+    update((s) => { s.banners.unshift({ ...b, id: uid(s, 'b'), active: true, createdAt: now() }); log(s, state.sessionUserId || 'u_admin', 'إضافة بنر إعلاني', b.title); });
+    return { ok: true };
+  },
+  toggleBanner(id: string) { update((s) => { const b = s.banners.find((x) => x.id === id); if (b) b.active = !b.active; }); },
+  removeBanner(id: string) { update((s) => { s.banners = s.banners.filter((x) => x.id !== id); }); },
   closeReport(id: string) { update((s) => { const r = s.reports.find((x) => x.id === id); if (r) r.status = 'closed'; }); },
 };
 
@@ -199,6 +242,26 @@ export const notifications = {
   },
   markRead(id: string) { update((s) => { const n = s.notifications.find((x) => x.id === id); if (n) n.readAt = now(); }); },
 };
+
+/* ---------- قفل التنسيق للرجل (١٠ أيام) ---------- */
+/** هوية الرجل داخل تنسيق: عرض رجل أو حساب رجل */
+export function manKeyOf(st: AppState, c: Coordination): string | undefined {
+  if (c.manOfferId) return `o${c.manOfferId}`;
+  const offer = st.offers.find((o) => o.id === c.offerId);
+  if (offer?.gender === 'man') return `o${offer.id}`;
+  return c.initiatorId ? `u${c.initiatorId}` : undefined;
+}
+/** تنسيق نشط ومقفل لهذا الرجل عند منسق آخر */
+export function manLock(st: AppState, key: string, byCoordinatorId?: string): Coordination | undefined {
+  const t = now();
+  return st.coordinations.find((c) =>
+    c.status === 'active' && c.lockUntil && c.lockUntil > t && !c.lockReleasedAt && c.coordinatorId !== byCoordinatorId && manKeyOf(st, c) === key);
+}
+const lockMsg = (st: AppState, c: Coordination) =>
+  `جاري التنسيق لهذا الرجل من منسق آخر حتى ${new Date(c.lockUntil!).toLocaleDateString('ar-SA')}. يمكنك التنسيق له بعد انتهاء المدة أو إذا حدّث المنسق الحالي الحالة.`;
+function applyLock(s: AppState, c: Coordination) {
+  c.lockUntil = now() + CONFIG.COORD_LOCK_DAYS * DAY; c.lockReleasedAt = undefined;
+}
 
 /* ---------- المشاورة / التنسيق ---------- */
 export const coordination = {
@@ -228,10 +291,13 @@ export const coordination = {
   },
   /** بدء التنسيق من المنسقة (تحسب في CoordinationLog) */
   start(coordId: string): Result {
+    const c0 = state.coordinations.find((x) => x.id === coordId);
+    if (c0) { const k = manKeyOf(state, c0); const l = k && manLock(state, k, c0.coordinatorId); if (l) return fail(lockMsg(state, l)); }
     update((s) => {
       const c = s.coordinations.find((x) => x.id === coordId);
       if (!c) return;
       c.status = 'active'; c.stage = 1; c.updatedAt = now();
+      applyLock(s, c);
       bumpLog(s, c);
       notify(s, c.initiatorId, 'coord', 'بدأت المنسقة التنسيق', 'بدأت المنسقة التنسيق لطلبك، وستتواصل معك قريبًا.', '/coordination');
       notify(s, c.otherUserId, 'coord', 'بدأت المنسقة التنسيق', 'بدأت منسقتك التنسيق بخصوص عرضك.', '/coordination');
@@ -256,6 +322,8 @@ export const coordination = {
         s.offers.filter((o) => o.linkedUserId && (o.linkedUserId === c.initiatorId || o.linkedUserId === c.otherUserId)).forEach((o) => (o.status = 'married'));
         const il = c.interestId ? s.interests.find((x) => x.id === c.interestId) : undefined;
         if (il) il.status = 'MARRIED';
+        s.marriages.unshift({ id: uid(s, 'mr'), officeId: c.officeId, at: now() });
+        const of = s.offices.find((o) => o.id === c.officeId); if (of) of.weddings += 1;
         // FR-19 رسائل المباركة
         s.users.filter((u) => u.role === 'man' || u.role === 'woman').forEach((u) =>
           notify(s, u.id, 'blessing', 'مبارك', `بارك الله لهما وبارك عليهما: تم عقد القران للعرض رقم ${toArDigits(c.offerId)}.`));
@@ -266,6 +334,44 @@ export const coordination = {
       }
     });
     return { ok: true };
+  },
+  /** تحديث الحالة يدويًا: رفع قفل الـ١٠ أيام فيُتاح الرجل لبقية المنسقين */
+  releaseLock(coordId: string): Result {
+    update((s) => {
+      const c = s.coordinations.find((x) => x.id === coordId);
+      if (!c) return;
+      c.lockReleasedAt = now(); c.updatedAt = now();
+      log(s, state.sessionUserId || c.coordinatorId, 'تحديث الحالة يدويًا ورفع قفل التنسيق', `العرض ${c.offerId}`);
+    });
+    return { ok: true };
+  },
+  /** منسق يبدأ التنسيق لرجل (عرض أو حساب) مع إحدى نسائه */
+  startForMan(manRef: { offerId?: number; userId?: string }, womanOfferId: number): Result {
+    const me = session.currentUser();
+    if (!me || me.role !== 'coordinator') return fail('غير مصرّح.');
+    const woman = state.offers.find((o) => o.id === womanOfferId);
+    if (!woman || woman.gender !== 'woman' || woman.officeId !== me.officeId) return fail('يمكنك التنسيق مع النساء المضافات تحت اسمك فقط.');
+    const key = manRef.offerId ? `o${manRef.offerId}` : `u${manRef.userId}`;
+    const l = manLock(state, key, me.id);
+    if (l) return fail(lockMsg(state, l));
+    if (state.restrictions.some((r) => !r.liftedAt && (r.offerId === manRef.offerId || (manRef.userId && r.userId === manRef.userId)))) return fail('هذا العميل مقيّد من الإدارة.');
+    let created!: Coordination;
+    update((s) => {
+      const manOffer = manRef.offerId ? s.offers.find((o) => o.id === manRef.offerId) : undefined;
+      const manUser = manRef.userId ? s.users.find((u) => u.id === manRef.userId) : undefined;
+      created = {
+        id: uid(s, 'co_'), source: 'coordinator', initiatorId: manRef.userId || '', manOfferId: manRef.offerId, offerId: womanOfferId,
+        manLabel: manUser?.fullName || (manOffer ? `${manOffer.displayName || 'عرض'} (${toArDigits(manOffer.id)})` : ''),
+        otherUserId: woman.linkedUserId, coordinatorId: me.id, officeId: me.officeId!, stage: 1, status: 'active', attempts: 1, createdAt: now(), updatedAt: now(),
+      };
+      applyLock(s, created);
+      s.coordinations.push(created);
+      bumpLog(s, created);
+      notify(s, manRef.userId, 'coord', 'بدأت المنسقة التنسيق', 'بدأت المنسقة التنسيق لك مع عرض مناسب.', '/coordination');
+      notify(s, woman.linkedUserId, 'coord', 'بدأت منسقتك التنسيق', 'بدأت منسقتك التنسيق بخصوص عرضك.', '/coordination');
+      log(s, me.id, 'بدء تنسيق لرجل', created.manLabel);
+    });
+    return { ok: true, data: created };
   },
   /** المنسقة تؤكد أن الفتاة وافقت موافقة نهائية → إشعار الرجل بقراءة الشروط وتعبئة النموذج */
   confirmWoman(coordId: string): Result {
@@ -322,7 +428,7 @@ export const coordination = {
     update((s) => {
       const c = s.coordinations.find((x) => x.id === coordId);
       if (!c) return;
-      c.status = 'closed'; c.note = note; c.updatedAt = now();
+      c.status = 'closed'; c.note = note; c.updatedAt = now(); c.lockReleasedAt = now();
       if (c.interestId) { const i = s.interests.find((x) => x.id === c.interestId); if (i) { i.status = 'CLOSED'; i.closeNote = note; } }
       notify(s, c.initiatorId, 'coord', 'أُغلق الطلب', 'لم يتم النصيب في هذا الطلب. نسأل الله لك التوفيق.', '/coordination');
       notify(s, c.otherUserId, 'coord', 'أُغلق الطلب', 'أُغلق الطلب. بارك الله لك.', '/coordination');
@@ -419,6 +525,8 @@ export const interests = {
   startHandover(id: string): Result {
     const i = state.interests.find((x) => x.id === id);
     if (!i || i.status !== 'HANDED_OVER') return fail('لا يمكن بدء التنسيق لهذا الطلب.');
+    const lk = manLock(state, `u${i.fromManId}`, i.coordinatorId);
+    if (lk) return fail(lockMsg(state, lk));
     update((s) => {
       const x = s.interests.find((y) => y.id === id)!;
       x.status = 'IN_COORDINATION';
@@ -427,6 +535,7 @@ export const interests = {
         id: uid(s, 'co_'), source: 'interest', initiatorId: x.fromManId, offerId: x.toOfferId, otherUserId: offer?.linkedUserId, coordinatorId: x.coordinatorId,
         officeId: x.officeId, stage: 1, status: 'active', attempts: 1, interestId: x.id, createdAt: now(), updatedAt: now(),
       };
+      applyLock(s, c);
       s.coordinations.push(c);
       bumpLog(s, c);
       notify(s, x.fromManId, 'coord', 'بدأت المنسقة التنسيق', 'بدأت المنسقة التنسيق لطلبك، والتواصل كله عبرها.', '/coordination');
@@ -440,6 +549,100 @@ export const interests = {
   simulateReply(id: string, accept: boolean) { return accept ? interests.accept(id) : interests.decline(id); },
 };
 
+/* ---------- اقتراحات التوافق للرجال ---------- */
+function suggest(s: AppState, offer: Offer) {
+  if (offer.gender !== 'woman' || offer.status !== 'active') return;
+  for (const man of s.users.filter((u) => u.role === 'man' && u.status === 'active' && u.payStatus === 'paid' && u.profile)) {
+    const sc = matchScore(man, offer);
+    if (sc < CONFIG.SUGGEST_MIN_SCORE) continue;
+    if (s.blocks.some((b) => b.manId === man.id && b.womanId === offer.linkedUserId)) continue;
+    const basic = man.packageId === 'basic';
+    notify(s, man.id, 'suggest', 'اقتراح مناسب لك',
+      basic ? `يوجد عرض جديد يتوافق مع مواصفاتك بنسبة ${toArDigits(sc)}٪. للاطلاع على التفاصيل وإبداء الاهتمام اشترك في الباقة الأعلى (٥٠٠ ريال).`
+            : `عرض رقم ${toArDigits(offer.id)} يتوافق مع مواصفاتك بنسبة ${toArDigits(sc)}٪. اطّلع على التفاصيل وأبدِ اهتمامك إن رغبت.`,
+      basic ? `/suggest/${offer.id}` : `/offer/${offer.id}`);
+  }
+}
+
+/* ---------- التقييد ---------- */
+export const restrictions = {
+  /** تقييد رجل أو امرأة (يمنع الدخول) — السبب إلزامي ويصل للإدارة */
+  restrict(target: { offerId?: number; userId?: string }, reason: string): Result {
+    const me = session.currentUser();
+    if (!me || me.role !== 'coordinator') return fail('غير مصرّح.');
+    if (!reason.trim()) return fail('اكتب سبب التقييد (إلزامي).');
+    const offer = target.offerId ? state.offers.find((o) => o.id === target.offerId) : undefined;
+    const user = state.users.find((u) => u.id === (target.userId || offer?.linkedUserId));
+    const gender = offer?.gender ?? (user?.role === 'woman' ? 'woman' : 'man');
+    if (gender === 'woman' && offer && offer.officeId !== me.officeId) return fail('يمكنك تقييد النساء المضافات تحت اسمك فقط.');
+    if (!offer && !user) return fail('العميل غير موجود.');
+    let created = false;
+    update((s) => {
+      const o = offer ? s.offers.find((x) => x.id === offer.id)! : undefined;
+      const u = user ? s.users.find((x) => x.id === user.id)! : undefined;
+      const rid = uid(s, 'rs');
+      s.restrictions.unshift({
+        id: rid, offerId: o?.id ?? 0, userId: u?.id, gender, byId: me.id, byName: me.fullName, reason: reason.trim(), at: now(),
+        label: u?.fullName || (o ? `عرض رقم ${toArDigits(o.id)}${o.displayName ? ' - ' + o.displayName : ''}` : ''),
+      });
+      if (o) { o.restricted = true; if (o.status === 'active') o.status = 'hidden'; }
+      if (u) { u.status = 'suspended'; u.restrictionId = rid; if (s.sessionUserId === u.id) s.sessionUserId = null; }
+      // إغلاق التنسيقات النشطة وفك القفل
+      s.coordinations.filter((c) => (c.status === 'active' || c.status === 'requested') &&
+        ((o && (c.offerId === o.id || c.manOfferId === o.id)) || (u && (c.initiatorId === u.id || c.otherUserId === u.id))))
+        .forEach((c) => { c.status = 'closed'; c.note = 'تقييد العميل'; c.lockReleasedAt = now(); });
+      s.users.filter((x) => x.role === 'admin').forEach((a) =>
+        notify(s, a.id, 'admin', 'حالة تقييد جديدة', `قيّد ${me.fullName} ${gender === 'woman' ? 'امرأة' : 'رجلًا'} (${u?.fullName || '#' + o?.id}). السبب: ${reason.trim()}`, '/admin'));
+      log(s, me.id, `تقييد عميل: ${reason.trim()}`, u?.fullName || String(o?.id));
+      created = true;
+    });
+    return created ? { ok: true } : fail('تعذّر التقييد.');
+  },
+  lift(id: string) {
+    update((s) => {
+      const r = s.restrictions.find((x) => x.id === id);
+      if (!r || r.liftedAt) return;
+      r.liftedAt = now(); r.liftedBy = state.sessionUserId || 'u_admin';
+      const o = s.offers.find((x) => x.id === r.offerId);
+      if (o) { o.restricted = false; if (o.status === 'hidden') o.status = 'active'; }
+      const u = s.users.find((x) => x.id === r.userId);
+      if (u && u.restrictionId === id) { u.status = 'active'; u.restrictionId = undefined; }
+      log(s, state.sessionUserId || 'u_admin', 'رفع تقييد عميل', r.label);
+    });
+  },
+};
+
+/* ---------- زيارات المكاتب ---------- */
+export const visits = {
+  /** يزداد العداد عند دخول عضو إلى صفحة المكتب (مرة كل ٣٠ دقيقة لكل عضو) */
+  record(officeId: string) {
+    const me = session.currentUser();
+    if (!me || (me.role !== 'man' && me.role !== 'woman')) return;
+    const key = `${me.id}:${officeId}`;
+    const last = state.visitLog[key] || 0;
+    if (now() - last < CONFIG.VISIT_DEDUPE_MIN * 60000) return;
+    update((s) => { s.visitLog[key] = now(); const o = s.offices.find((x) => x.id === officeId); if (o) o.visits += 1; });
+  },
+  setTicker(officeId: string, on: boolean) { update((s) => { const o = s.offices.find((x) => x.id === officeId); if (o) o.tickerOn = on; }); },
+};
+
+/* ---------- ترقية الباقة ---------- */
+export const packages = {
+  /** ترقية باقة التوافق إلى الباقة الأعلى (٥٠٠ ريال) — دفع محاكى */
+  upgrade(method: string): Result {
+    const u = session.currentUser();
+    if (!u || u.packageId !== 'basic') return fail('الترقية غير متاحة.');
+    update((s) => {
+      const x = s.users.find((y) => y.id === u.id)!;
+      x.packageId = 'regular'; x.subscriptionExpiry = now() + PACKAGES.regular.days * DAY;
+      s.payments.push({ id: uid(s, 'p'), userId: x.id, packageId: 'regular', amount: PACKAGES.regular.price, method: method as never, at: now(), refunded: 0 });
+      notify(s, x.id, 'info', 'تمت الترقية', 'تم تفعيل الباقة الأعلى. يمكنك الآن تصفّح العروض وإبداء الاهتمام.', '/home');
+      log(s, x.id, `ترقية الباقة (${PACKAGES.regular.price} ريال)`, x.subscriptionNumber);
+    });
+    return { ok: true };
+  },
+};
+
 /* ---------- العروض (المنسقة) ---------- */
 export const offers = {
   add(o: Omit<Offer, 'id' | 'status' | 'createdAt'>): Result<Offer> {
@@ -448,6 +651,7 @@ export const offers = {
       const max = Math.max(...s.offers.map((x) => x.id), 500);
       created = { ...o, id: max + 1, status: 'active', createdAt: now(), isNew: true };
       s.offers.push(created);
+      suggest(s, created);
       log(s, state.sessionUserId || '', 'إضافة عرض', String(created.id));
     });
     return { ok: true, data: created };
@@ -462,7 +666,7 @@ export const offers = {
     return { ok: true };
   },
   hide(id: number) { update((s) => { const o = s.offers.find((x) => x.id === id); if (o) o.status = 'hidden'; }); },
-  show(id: number) { update((s) => { const o = s.offers.find((x) => x.id === id); if (o) o.status = 'active'; }); },
+  show(id: number) { update((s) => { const o = s.offers.find((x) => x.id === id); if (o && !o.restricted) o.status = 'active'; }); },
 };
 
 /* ---------- المحادثة الداخلية ---------- */

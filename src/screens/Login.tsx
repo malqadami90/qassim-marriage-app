@@ -1,15 +1,12 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { session, registration, getState } from '../store';
-import { Field, PhoneInput, PasswordInput, Rings, VideoButton, useToast, homeFor } from '../ui/kit';
+import { session, registration } from '../store';
+import { Field, PhoneInput, PasswordInput, Rings, VideoButton, homeFor } from '../ui/kit';
 
 export function Login() {
   const nav = useNavigate();
-  const { show } = useToast();
   const [phone, setPhone] = useState('');
   const [pw, setPw] = useState('');
-  const [otp, setOtp] = useState(false);
-  const [code, setCode] = useState('');
   const [err, setErr] = useState('');
 
   const go = (r: ReturnType<typeof session.login>) => {
@@ -19,7 +16,8 @@ export function Login() {
   const submit = () => {
     setErr('');
     if (phone.length !== 9 || !phone.startsWith('5')) return setErr('أدخل رقم جوال سعودي صحيح (٩ أرقام يبدأ بـ ٥).');
-    if (otp) go(session.loginOtp(phone, code)); else go(session.login(phone, pw));
+    if (!pw) return setErr('أدخل كلمة المرور.');
+    go(session.login(phone, pw));
   };
   const quick = (p: string) => { setPhone(p); setPw('1234'); setErr(''); };
 
@@ -38,21 +36,12 @@ export function Login() {
           <p className="p" style={{ margin: 0 }}>شاهد شرح التسجيل خطوة بخطوة قبل أن تبدأ.</p>
           <VideoButton label="شرح التسجيل" time="٢ د" dark={false} />
         </div>
-        <div className="banner demo">نسخة تجريبية: الدفع والرسائل ومحاولات التحقق محاكاة. رمز التحقق دائمًا ١٢٣٤، وكلمة مرور الحسابات التجريبية ١٢٣٤.</div>
+        <div className="banner demo">نسخة تجريبية: الدفع والرسائل محاكاة. كلمة مرور الحسابات التجريبية ١٢٣٤.</div>
         <Field label="رقم الجوال" error={err}>
           <PhoneInput value={phone} onChange={setPhone} />
         </Field>
-        {!otp ? (
-          <Field label="كلمة المرور"><PasswordInput value={pw} onChange={setPw} placeholder="أدخل كلمة المرور" /></Field>
-        ) : (
-          <Field label="رمز التحقق (٤ أرقام)">
-            <input className="input" inputMode="numeric" maxLength={4} value={code} placeholder="١٢٣٤" onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} />
-          </Field>
-        )}
-        <button className="btn" onClick={submit}>{otp ? 'تحقّق ودخول' : 'تسجيل الدخول'}</button>
-        <button className="link" onClick={() => { setOtp(!otp); setErr(''); if (!otp) show('أُرسل رمز التحقق (محاكاة): ١٢٣٤'); }}>
-          {otp ? 'الدخول بكلمة المرور' : 'الدخول برمز التحقق عبر الرسائل'}
-        </button>
+        <Field label="كلمة المرور"><PasswordInput value={pw} onChange={setPw} placeholder="أدخل كلمة المرور" /></Field>
+        <button className="btn" onClick={submit}>تسجيل الدخول</button>
         <Link to="/register/1" className="btn2" onClick={() => registration.resetDraft()}>إنشاء حساب جديد</Link>
 
         <div className="divider" />
@@ -63,6 +52,7 @@ export function Login() {
           <button className="chip" onClick={() => quick('500000003')}>أم صالح (منسقة)</button>
           <button className="chip" onClick={() => quick('500000004')}>أبو فهد (منسق)</button>
           <button className="chip" onClick={() => quick('500000005')}>الإدارة</button>
+          <button className="chip" onClick={() => quick('500000009')}>فيصل (باقة التوافق ٢٠٠)</button>
           <button className="chip" onClick={() => quick('500000006')}>عضو لم يدفع</button>
           <button className="chip" onClick={() => quick('500000007')}>عضو بانتظار المراجعة</button>
         </div>

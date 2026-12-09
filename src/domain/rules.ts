@@ -1,6 +1,13 @@
-import { AppState, CONFIG, Interest, InterestCard, Offer, User, Profile } from './types';
+import { AppState, CONFIG, Interest, InterestCard, Offer, User, Profile, PackageId } from './types';
 
 export const DAY = 86400000;
+
+export const PACKAGES: Record<PackageId, { label: string; short: string; price: number; days: number; browse: boolean; durationLabel: string }> = {
+  basic: { label: 'باقة التوافق', short: 'إشعارات التوافق فقط', price: 200, days: 240, browse: false, durationLabel: '٨ أشهر' },
+  regular: { label: 'الباقة الأعلى', short: 'تصفّح كامل + إبداء الاهتمام + التنسيق', price: 500, days: 240, browse: true, durationLabel: '٨ أشهر' },
+  women: { label: 'باقة النساء', short: 'استقبال الطلبات والتنسيق', price: 100, days: 30, browse: true, durationLabel: 'شهر واحد' },
+};
+export const canBrowse = (u?: User | null) => !!u && u.packageId !== 'basic';
 
 const AR_DIGITS = '٠١٢٣٤٥٦٧٨٩';
 export function toLatinDigits(s: string): string {
@@ -40,6 +47,7 @@ const no = (reason: string): Check => ({ ok: false, reason });
 export function gatekeeper(u?: User | null): Check {
   if (!u) return no('يلزم تسجيل الدخول أولًا.');
   if (u.payStatus !== 'paid') return no('يجب إتمام سداد رسوم الاشتراك أولًا.');
+  if (u.status === 'suspended') return no('حسابك مقيّد حاليًا. للاستفسار تواصل مع إدارة مكتب القصيم للزواج.');
   if (u.status === 'pending_review') return no('حسابك بانتظار مراجعة مكتب القصيم للزواج، وسيُفتح لك هذا الإجراء بعد الاعتماد.');
   if (u.status !== 'active') return no('حسابك غير مفعّل حاليًا.');
   return ok;
@@ -49,6 +57,7 @@ export function canSendInterest(s: AppState, man: User | undefined, offer: Offer
   if (!man || man.role !== 'man') return no('إبداء الاهتمام متاح للرجال المسجّلين فقط.');
   const g = gatekeeper(man);
   if (!g.ok) return g;
+  if (man.packageId === 'basic') return no('إبداء الاهتمام يتطلب الاشتراك في الباقة الأعلى (٥٠٠ ريال).');
   if (!offer || offer.gender !== 'woman' || offer.status !== 'active') return no('هذا العرض غير متاح حاليًا.');
   if (s.blocks.some((b) => b.manId === man.id && b.womanId === offer.linkedUserId)) return no('لا يمكن إرسال الطلب لهذا العرض حاليًا.');
   const mine = s.interests.filter((i) => i.fromManId === man.id);
@@ -127,3 +136,12 @@ export const STATUS_LABEL_WOMAN: Record<string, string> = {
   CLOSED: 'أُغلق الطلب',
   MARRIED: 'تم الزواج · مبارك',
 };
+
+/** نسبة استجابة المنسقة: الطلبات التي بدأت فيها التنسيق من إجمالي ما أُحيل إليها */
+export function responseRate(st: AppState, coordinatorId: string): { total: number; responded: number; pct: number | null } {
+  const ints = st.interests.filter((i) => i.coordinatorId === coordinatorId && ['HANDED_OVER', 'IN_COORDINATION', 'MARRIED', 'CLOSED'].includes(i.status));
+  const cons = st.coordinations.filter((c) => c.coordinatorId === coordinatorId && c.source === 'consult');
+  const total = ints.length + cons.length;
+  const responded = ints.filter((i) => i.status !== 'HANDED_OVER').length + cons.filter((c) => c.status !== 'requested').length;
+  return { total, responded, pct: total ? Math.round((responded / total) * 100) : null };
+}

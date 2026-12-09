@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
-import { useStore, coordination, now } from '../store';
-import { gatekeeper, toArDigits } from '../domain/rules';
+import React, { useEffect, useState } from 'react';
+import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
+import { useStore, coordination, now, visits, packages } from '../store';
+import { gatekeeper, toArDigits, canBrowse, PACKAGES } from '../domain/rules';
+import { BannerCarousel, MarriageTicker } from '../ui/widgets';
 import { matchScore } from '../domain/match';
 import { Icon, OfferCard, Screen, TopBar, VideoButton, useToast, useUser, Rings } from '../ui/kit';
 import { Offer } from '../domain/types';
@@ -15,13 +16,35 @@ function UnreadBell() {
 }
 export { UnreadBell };
 
+const TONES = ['#1f5d4a', '#8a6d1f', '#7a3b4f', '#2c4f7a', '#4b5d2a', '#5a3e7a', '#2e6a6a', '#7a4a22'];
+
+/** شاشة الباقة الأساسية: لا تصفّح للبيانات، اقتراحات فقط مع دعوة للترقية */
+function MatchOnlyHome() {
+  const u = useUser()!;
+  const sug = useStore((s) => s.notifications.filter((n) => n.userId === u.id && n.type === 'suggest'));
+  return (
+    <>
+      <div className="card gold">
+        <div className="row"><b>باقة التوافق</b><span className="pill gold">{toArDigits(PACKAGES.basic.price)} ريال</span></div>
+        <p className="p">تصلك هنا اقتراحات النساء المتوافقات مع مواصفاتك. للاطلاع على بياناتهن وإبداء الاهتمام ونقل الطلب للمنسقة، اشترك في الباقة الأعلى.</p>
+        <Link to="/upgrade" className="btn" data-testid="upgrade-cta"><Icon n="sparkle" /> الترقية للباقة الأعلى — {toArDigits(PACKAGES.regular.price)} ريال</Link>
+      </div>
+      <p className="sec-title">اقتراحاتك</p>
+      {sug.map((n) => <Link key={n.id} to={n.link || '/upgrade'} className="card press"><b>{n.title}</b><p className="p">{n.body}</p></Link>)}
+      {!sug.length && <div className="empty"><b>لا توجد اقتراحات بعد</b><p className="p">سنُشعرك فور وصول عرض يتوافق مع مواصفاتك.</p></div>}
+    </>
+  );
+}
+
 export function Home() {
   const u = useUser()!;
   const offices = useStore((s) => s.offices);
   const offers = useStore((s) => s.offers);
+  const suspended = useStore((s) => new Set(s.users.filter((x) => x.role === 'coordinator' && x.status === 'suspended').map((x) => x.officeId)));
   const [q, setQ] = useState('');
-  const list = offices.filter((o) => !q || (o.name + o.city + o.code).includes(q));
+  const list = offices.filter((o) => !suspended.has(o.id) && (!q || (o.name + o.city + o.code).includes(q)));
   const g = gatekeeper(u);
+  const browse = canBrowse(u);
   return (
     <Screen>
       <div className="hero" style={{ padding: '0 0 16px' }}>
@@ -30,27 +53,83 @@ export function Home() {
         <div style={{ padding: '0 18px' }}><VideoButton label="كيف يعمل التطبيق؟" time="٢ د" /></div>
       </div>
       <div className="scroll"><div className="pad">
+        <BannerCarousel />
         {!g.ok && <div className="banner warn"><Icon n="info" s={18} />{g.reason}</div>}
-        <input className="input" placeholder="ابحث عن مكتب أو مدينة" value={q} onChange={(e) => setQ(e.target.value)} />
-        <div className="feat">
-          <div><Icon n="shield" />خصوصية</div><div><Icon n="headset" />منسقة</div><div><Icon n="sparkle" />اهتمام</div><div><Icon n="heart" />توافق</div>
-        </div>
-        {list.map((o) => {
-          const cnt = offers.filter((x) => x.officeId === o.id && x.status === 'active').length;
-          return (
-            <Link key={o.id} to={`/office/${o.id}`} className="card press">
-              <div className="hstack">
-                <span className="dot" style={{ width: 44, height: 44, fontSize: 18, background: 'var(--gold)' }}>{o.initial}</span>
-                <div style={{ flex: 1 }}><b>{o.name}</b><div className="muted">{o.city} · {o.code}</div></div>
-                <span className="pill gold"><Icon n="star" s={12} />&nbsp;{toArDigits(o.rating)}</span>
-              </div>
-              <div className="row"><span>{toArDigits(o.weddings)} زواج ناجح</span><span>{toArDigits(cnt)} عرض نشط</span></div>
-            </Link>
-          );
-        })}
-        {!list.length && <div className="empty"><b>لا توجد مكاتب مطابقة</b></div>}
+        {!browse ? <MatchOnlyHome /> : <>
+          <div className="searchbox"><Icon n="search" s={18} /><input placeholder="ابحث عن مكتب أو مدينة" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+          <MarriageTicker all />
+          <p className="sec-title">المكاتب المعتمدة <span className="muted">({toArDigits(list.length)})</span></p>
+          {list.map((o, i) => {
+            const cnt = offers.filter((x) => x.officeId === o.id && x.status === 'active').length;
+            return (
+              <Link key={o.id} to={`/office/${o.id}`} className="ofc press" data-office={o.id}>
+                <div className="ofc-top" style={{ background: `linear-gradient(135deg, ${TONES[i % TONES.length]}, ${TONES[(i + 3) % TONES.length]})` }}>
+                  <span className="ofc-clip"><i className="r1" /><i className="r2" /></span>
+                  <span className="ofc-av">{o.initial}</span>
+                  <span className="ofc-rate"><Icon n="star" s={13} />{toArDigits(o.rating)}</span>
+                </div>
+                <div className="ofc-body">
+                  <b>{o.name}</b>
+                  <div className="muted">{o.city} · {o.code} · المنسقة {o.coordinatorName}</div>
+                  <div className="ofc-stats">
+                    <div><b>{toArDigits(o.weddings)}</b><span>زواج ناجح</span></div>
+                    <div><b>{toArDigits(cnt)}</b><span>عرض نشط</span></div>
+                    <div><b>{toArDigits(o.visits)}</b><span>زيارة</span></div>
+                  </div>
+                </div>
+              </Link>
+            );
+          })}
+          {!list.length && <div className="empty"><b>لا توجد مكاتب مطابقة</b></div>}
+        </>}
       </div></div>
     </Screen>
+  );
+}
+
+/** تنبيه ترقية الباقة: لمن لا تشمل باقته تصفّح البيانات */
+export function UpgradeScreen() {
+  const u = useUser()!;
+  const nav = useNavigate();
+  const { show } = useToast();
+  const [m, setM] = useState('mada');
+  if (u.packageId !== 'basic') return <><TopBar title="الترقية" back="/home" /><div className="pad"><div className="empty"><b>باقتك الحالية تشمل جميع الخدمات</b></div></div></>;
+  return (
+    <>
+      <TopBar title="الترقية للباقة الأعلى" back="/home" />
+      <div className="scroll"><div className="pad">
+        <div className="card gold">
+          <div className="row"><b>{PACKAGES.regular.label}</b><span className="pill gold">{PACKAGES.regular.durationLabel}</span></div>
+          <div className="big">{toArDigits(PACKAGES.regular.price)} <small>ريال</small></div>
+          <ul className="flist"><li><Icon n="check" s={16} />تصفّح كامل لعروض المكاتب</li><li><Icon n="check" s={16} />إبداء الاهتمام ونقل الطلب للمنسقة</li><li><Icon n="check" s={16} />تنسيق كامل حتى عقد القران</li></ul>
+        </div>
+        <div className="chips">{([['mada', 'مدى'], ['applepay', 'Apple Pay'], ['card', 'بطاقة ائتمانية']] as const).map(([k, l]) => <button key={k} className={`chip ${m === k ? 'on' : ''}`} onClick={() => setM(k)}>{l}</button>)}</div>
+        <div className="banner demo">الدفع تجريبي: لن يُخصم أي مبلغ فعلي.</div>
+      </div></div>
+      <div className="fixedbar"><button className="btn" data-testid="upgrade-pay" onClick={() => { const r = packages.upgrade(m); if (!r.ok) return show(r.reason, true); show('تمت الترقية بنجاح'); nav('/home', { replace: true }); }}><Icon n="lock" /> ادفع {toArDigits(PACKAGES.regular.price)} ريال</button></div>
+    </>
+  );
+}
+
+/** معاينة اقتراح لصاحب باقة التوافق: نسبة التوافق فقط دون بيانات */
+export function SuggestTeaser() {
+  const { id } = useParams();
+  const u = useUser()!;
+  const offer = useStore((s) => s.offers.find((o) => o.id === Number(id)));
+  if (!offer) return <TopBar title="الاقتراح" back="/home" />;
+  return (
+    <>
+      <TopBar title="اقتراح مناسب لك" back="/home" />
+      <div className="scroll"><div className="pad">
+        <div className="card gold center" style={{ alignItems: 'center' }}>
+          <span className="big" style={{ fontSize: 44 }}>{toArDigits(matchScore(u, offer))}٪</span>
+          <b>نسبة التوافق مع مواصفاتك</b>
+          <p className="p">يوجد عرض يتوافق مع مواصفاتك من {offer.city}. بياناته مخفية في باقة التوافق.</p>
+        </div>
+        <div className="banner info"><Icon n="lock" s={18} />للاطلاع على التفاصيل وإبداء الاهتمام ونقل الطلب للمنسقة، اشترك في الباقة الأعلى ({toArDigits(PACKAGES.regular.price)} ريال).</div>
+        <Link to="/upgrade" className="btn"><Icon n="sparkle" /> الترقية للباقة الأعلى</Link>
+      </div></div>
+    </>
   );
 }
 
@@ -61,12 +140,16 @@ export function OfficeScreen() {
   const offers = useStore((s) => s.offers.filter((o) => o.officeId === id && o.status === 'active'));
   const [tab, setTab] = useState<'woman' | 'man'>(u.role === 'man' ? 'woman' : 'man');
   const nav = useNavigate();
+  useEffect(() => { if (id && canBrowse(u)) visits.record(id); }, [id]);
+  if (!canBrowse(u)) return <Navigate to="/home" replace />;
   if (!office) return null;
   const list = offers.filter((o) => o.gender === tab);
   return (
     <Screen>
       <TopBar title={office.name} sub={`${office.city} · المنسقة ${office.coordinatorName}`} back="/home" />
       <div className="scroll"><div className="pad">
+        <div className="card ofc-meta"><div className="ofc-stats"><div><b>{toArDigits(office.visits)}</b><span>زيارة</span></div><div><b>{toArDigits(office.weddings)}</b><span>زواج ناجح</span></div><div><b>{toArDigits(office.rating)}</b><span>التقييم</span></div></div></div>
+        {office.tickerOn && <MarriageTicker officeId={office.id} />}
         <div className="seg">
           <button className={tab === 'woman' ? 'on' : ''} onClick={() => setTab('woman')}>عروض النساء ({toArDigits(offers.filter((o) => o.gender === 'woman').length)})</button>
           <button className={tab === 'man' ? 'on' : ''} onClick={() => setTab('man')}>عروض الرجال ({toArDigits(offers.filter((o) => o.gender === 'man').length)})</button>
@@ -89,6 +172,7 @@ export function OfferDetail() {
   const coords = useStore((s) => s.coordinations);
   const existing = coords.find((c) => c.initiatorId === u.id && c.offerId === offer?.id && ['requested', 'active'].includes(c.status));
   const pend = ints.find((i) => i.fromManId === u.id && i.toOfferId === offer?.id && i.status === 'PENDING');
+  if (!canBrowse(u)) return <Navigate to="/upgrade" replace />;
   if (!offer || !office) return <TopBar title="العرض غير موجود" back />;
   const mine = offer.linkedUserId === u.id;
   const opposite = u.role !== offer.gender;
@@ -147,6 +231,7 @@ export function OfferDetail() {
 export function Matches() {
   const u = useUser()!;
   const offers = useStore((s) => s.offers);
+  if (!canBrowse(u)) return <Navigate to="/home" replace />;
   const list = offers
     .filter((o) => o.status === 'active' && o.gender !== u.role && o.linkedUserId !== u.id)
     .map((o) => ({ o, s: matchScore(u, o) }))

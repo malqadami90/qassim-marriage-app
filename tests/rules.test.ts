@@ -34,3 +34,29 @@ describe('interest rules', () => {
     expect(j).not.toMatch(/القحطاني|تركي/);
   });
 });
+
+import { validNationalId } from '../src/domain/idcheck';
+import { responseRate } from '../src/domain/rules';
+describe('v6 rules', () => {
+  const s = makeSeed();
+  it('validates national id checksum', () => {
+    expect(validNationalId('1000000008')).toBe(true);
+    expect(validNationalId('1234567890')).toBe(false);
+    expect(validNationalId('3000000000')).toBe(false);
+    expect(validNationalId('12345')).toBe(false);
+  });
+  it('basic package cannot express interest', () => {
+    const basic = s.users.find((u) => u.id === 'u_basic')!;
+    const r = canSendInterest(s, basic, s.offers.find((o) => o.id === 250), undefined, Date.now());
+    expect(r.ok).toBe(false);
+  });
+  it('response rate computed from handed-over requests', () => {
+    const r = responseRate(s, 'c1');
+    expect(r.total).toBeGreaterThan(0);
+    expect(r.pct).not.toBeNull();
+  });
+  it('seed has a coordination lock for another coordinator', () => {
+    const c = s.coordinations.find((x) => x.lockUntil);
+    expect(c?.coordinatorId).toBe('c2');
+  });
+});

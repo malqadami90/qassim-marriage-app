@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { useStore, coordination, interests, offers as offerApi, session, getState } from '../store';
-import { buildInterestCard, toArDigits } from '../domain/rules';
+import { useStore, coordination, interests, offers as offerApi, session, getState, now, restrictions, visits, manLock, manKeyOf } from '../store';
+import { buildInterestCard, toArDigits, responseRate, maskSub } from '../domain/rules';
+import { MarriageTicker, Stars } from '../ui/widgets';
 import { MarriageForm, Offer } from '../domain/types';
 import { Field, Icon, Select, Sheet, TopBar, useConfirm, useToast, useUser, relDays } from '../ui/kit';
 import { UnreadBell } from './Browse';
@@ -17,7 +18,7 @@ export function CoordinatorHome() {
   const nav = useNavigate();
   const { show } = useToast();
   const confirm = useConfirm();
-  const [tab, setTab] = useState<'handover' | 'active' | 'offers'>('handover');
+  const [tab, setTab] = useState<'handover' | 'active' | 'men' | 'offers'>('handover');
   const [closing, setClosing] = useState<string | null>(null);
   const [note, setNote] = useState('');
   const [editing, setEditing] = useState<Offer | 'new' | null>(null);
@@ -29,18 +30,50 @@ export function CoordinatorHome() {
   const toShare = active.filter((c) => c.formSubmittedAt && !c.dataSharedAt);
   const myOffers = s.offers.filter((o) => o.officeId === u.officeId);
   const office = s.offices.find((o) => o.id === u.officeId);
+  const rate = responseRate(s, u.id);
+  const rating = u.coordRating;
+  const [restrict, setRestrict] = useState<{ offerId?: number; userId?: string; label: string } | null>(null);
+  const [why, setWhy] = useState('');
+  const [startFor, setStartFor] = useState<{ offerId?: number; userId?: string; label: string } | null>(null);
+  const [womanSel, setWomanSel] = useState('');
+  const myWomen = myOffers.filter((o) => o.gender === 'woman' && o.status === 'active');
+  type ManRow = { key: string; offerId?: number; userId?: string; label: string; line: string; own: boolean };
+  const men: ManRow[] = [
+    ...s.offers.filter((o) => o.gender === 'man' && o.status === 'active' && !o.restricted).map((o) => ({
+      key: `o${o.id}`, offerId: o.id, label: `${toArDigits(o.id)} · ${o.displayName || o.headline}`,
+      line: `${toArDigits(o.age)} سنة · ${o.marital} · ${o.city} · ${o.job}`, own: o.officeId === u.officeId })),
+    ...s.users.filter((x) => x.role === 'man' && x.status === 'active' && x.payStatus === 'paid' && x.profile).map((x) => ({
+      key: `u${x.id}`, userId: x.id, label: `عضو مسجّل ${maskSub(x.subscriptionNumber || '')}`,
+      line: `${toArDigits(x.profile!.age)} سنة · ${x.profile!.marital} · ${x.city} · ${x.profile!.job}`, own: false })),
+  ];
   const fv = formView ? s.coordinations.find((c) => c.id === formView) : undefined;
 
   return (
     <>
       <TopBar title={office?.name || 'لوحة المنسقة'} sub={`المنسقة ${u.fullName}`} right={<><UnreadBell /><button className="iconbtn" aria-label="خروج" onClick={() => { session.logout(); nav('/login'); }}><Icon n="logout" /></button></>} />
       <div className="scroll"><div className="pad">
+        <div className="card coordhead">
+          <div className="row"><b>لوحة أدائك</b>{rating && <span className="pill gold">تقييم الإدارة</span>}</div>
+          <div className="kv3">
+            <div><span className="big" data-testid="visits">{toArDigits(office?.visits ?? 0)}</span><span className="muted">زيارة لصفحة مكتبك</span></div>
+            <div><span className="big">{rate.pct === null ? '—' : `${toArDigits(rate.pct)}٪`}</span><span className="muted">نسبة استجابتك</span></div>
+            <div><span className="big">{toArDigits(office?.weddings ?? 0)}</span><span className="muted">حالة زواج</span></div>
+          </div>
+          {rating && <div className="ratebox"><Stars value={rating.stars} size={18} /><span className="p">{rating.note || 'شكرًا لجهودك.'}</span><span className="muted">هذا التقييم يظهر لك فقط ولا يراه العملاء.</span></div>}
+          {rate.pct !== null && rate.pct < 50 && <div className="banner warn"><Icon n="warn" s={18} />نسبة استجابتك منخفضة. بادري بالرد على الطلبات المحالة إليك، فقد توقف الإدارة الحساب عند ضعف الاستجابة.</div>}
+        </div>
+        <div className="card">
+          <div className="row"><b>شريط الأفراح في صفحة مكتبك</b>
+            <button className={`switch ${office?.tickerOn ? 'on' : ''}`} role="switch" aria-checked={!!office?.tickerOn} aria-label="إظهار الشريط" onClick={() => office && visits.setTicker(office.id, !office.tickerOn)}><i /></button></div>
+          <span className="muted">{office?.tickerOn ? 'الشريط ظاهر لزوار صفحة مكتبك.' : 'الشريط مخفي عن زوار صفحة مكتبك.'}</span>
+          {office?.tickerOn && <MarriageTicker officeId={office.id} />}
+        </div>
         <div className="kv">
           <div className="card"><span className="muted">إحالات جديدة</span><span className="big">{toArDigits(handovers.length)}</span></div>
           <div className="card"><span className="muted">بيانات بانتظار المشاركة</span><span className="big">{toArDigits(toShare.length)}</span></div>
         </div>
         <div className="seg">
-          {([['handover', 'الإحالات'], ['active', 'قيد التنسيق'], ['offers', 'العروض']] as const).map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}
+          {([['handover', 'الإحالات'], ['active', 'قيد التنسيق'], ['men', 'الرجال'], ['offers', 'عروضي']] as const).map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}
         </div>
 
         {tab === 'handover' && <>
@@ -53,7 +86,7 @@ export function CoordinatorHome() {
               <button className="btn-sm" onClick={async () => {
                 const w = coordination.duplicateWarning(i.toOfferId, u.id);
                 if (w && !(await confirm({ title: 'تنبيه: عرض سبق تنسيقه', body: `المنسق ${w.coordinatorName} نسّق هذا العرض سابقًا (${toArDigits(w.attempts)} محاولات). هل تريد المتابعة؟`, confirmLabel: 'متابعة التنسيق' }))) return;
-                interests.startHandover(i.id); show('بدأ التنسيق'); setTab('active');
+                const r = interests.startHandover(i.id); if (!r.ok) return show(r.reason, true); show('بدأ التنسيق'); setTab('active');
               }}>ابدأ التنسيق</button>
             </div>); })}
           {!handovers.length && <div className="empty"><b>لا توجد إحالات حاليًا</b></div>}
@@ -75,6 +108,9 @@ export function CoordinatorHome() {
                 <button className="btn-sm sec" style={{ flex: 1 }} onClick={() => setFormView(c.id)}>عرض النموذج</button>
                 {!c.dataSharedAt && <button className="btn-sm" style={{ flex: 1 }} onClick={async () => { if (await confirm({ title: 'تأكيد مشاركة البيانات', body: 'هل شاركتِ بيانات الراغب كاملة مع الفتاة؟ سيُشعَر الطرفان بذلك.', confirmLabel: 'نعم، تمت المشاركة' })) { coordination.markShared(c.id); show('سُجّلت مشاركة البيانات مع الفتاة وأُشعر الطرفان'); } }}>تمت مشاركته مع الفتاة</button>}
               </div>}
+              {c.lockUntil && !c.lockReleasedAt && c.lockUntil > now() && (
+                <div className="banner info"><Icon n="lock" s={18} /><div>الرجل محجوز لك حتى {new Date(c.lockUntil).toLocaleDateString('ar-SA')}. يمكنك إتاحته لبقية المنسقين بتحديث الحالة يدويًا.
+                  <button className="link" style={{ display: 'block' }} onClick={async () => { if (await confirm({ title: 'تحديث الحالة يدويًا', body: 'سيُتاح هذا الرجل لبقية المنسقين للتنسيق له. هل تريدين المتابعة؟', confirmLabel: 'نعم، أتح الرجل' })) { coordination.releaseLock(c.id); show('تم رفع القفل'); } }}>تحديث الحالة يدويًا (إتاحة الرجل)</button></div></div>)}
               <div className="hstack">
                 <button className="btn-sm sec" style={{ flex: 1 }} onClick={() => { coordination.advance(c.id); }}>{c.stage >= 2 ? 'تسجيل عقد القران' : 'المرحلة التالية'}</button>
                 <button className="btn-sm sec" onClick={() => setClosing(c.id)}>إغلاق</button>
@@ -84,16 +120,37 @@ export function CoordinatorHome() {
           {!active.length && <div className="empty"><b>لا توجد طلبات قيد التنسيق</b></div>}
         </>}
 
+        {tab === 'men' && <>
+          <div className="banner info"><Icon n="info" s={18} />الرجال متاحون لجميع المنسقين. عند بدء التنسيق لرجل يُحجز لك ١٠ أيام ولا يستطيع غيرك التنسيق له خلالها.</div>
+          {men.map((m) => {
+            const lk = manLock(s, m.key, u.id);
+            const mine = s.coordinations.find((c) => c.status === 'active' && c.lockUntil && !c.lockReleasedAt && c.coordinatorId === u.id && manKeyOf(s, c) === m.key);
+            return (
+              <div className="card" key={m.key} data-man={m.key}>
+                <div className="row"><b>{m.label}</b>
+                  {lk ? <span className="pill rose" data-testid="locked">جاري التنسيق له من منسق آخر</span> : mine ? <span className="pill green">قيد التنسيق لديك</span> : <span className="pill soft">متاح</span>}</div>
+                <div className="muted">{m.line}</div>
+                <div className="hstack">
+                  <button className="btn-sm" style={{ flex: 1 }} disabled={!!lk || !myWomen.length} onClick={() => { setWomanSel(''); setStartFor({ offerId: m.offerId, userId: m.userId, label: m.label }); }}>{lk ? 'غير متاح مؤقتًا' : 'بدء التنسيق'}</button>
+                  <button className="btn-sm sec" onClick={() => { setWhy(''); setRestrict({ offerId: m.offerId, userId: m.userId, label: m.label }); }}>تقييد</button>
+                </div>
+              </div>);
+          })}
+          {!men.length && <div className="empty"><b>لا يوجد رجال حاليًا</b></div>}
+        </>}
+
         {tab === 'offers' && <>
           <div className="banner info"><Icon n="info" s={18} />يمكنك استعراض جميع بيانات الراغبين والراغبات في مكتبك والتعديل عليها.</div>
           <button className="btn" onClick={() => setEditing('new')}><Icon n="plus" /> إضافة عرض</button>
-          {myOffers.map((o) => (
+          {myOffers.filter((o) => o.gender === 'woman' || true).map((o) => (
             <div className="card" key={o.id}>
               <div className="row"><b>{toArDigits(o.id)} · {o.headline}</b><span className={`pill ${o.status === 'active' ? 'green' : 'soft'}`}>{o.status === 'active' ? 'نشط' : o.status === 'married' ? 'تزوّج' : 'مخفي'}</span></div>
               <div className="muted">{toArDigits(o.age)} سنة · {o.marital} · {o.city} · {o.job}</div>
               <div className="hstack">
                 <button className="btn-sm sec" style={{ flex: 1 }} onClick={() => setEditing(o)}>عرض وتعديل البيانات</button>
-                {o.status !== 'married' && <button className="btn-sm sec" onClick={() => (o.status === 'active' ? offerApi.hide(o.id) : offerApi.show(o.id))}>{o.status === 'active' ? 'إخفاء' : 'إظهار'}</button>}
+                {o.status !== 'married' && !o.restricted && <button className="btn-sm sec" onClick={() => (o.status === 'active' ? offerApi.hide(o.id) : offerApi.show(o.id))}>{o.status === 'active' ? 'إخفاء' : 'إظهار'}</button>}
+                {!o.restricted && o.status !== 'married' && <button className="btn-sm sec" onClick={() => { setWhy(''); setRestrict({ offerId: o.id, label: `${toArDigits(o.id)} · ${o.displayName || o.headline}` }); }}>تقييد</button>}
+                {o.restricted && <span className="pill rose">مقيّد</span>}
               </div>
             </div>))}
         </>}
@@ -104,6 +161,25 @@ export function CoordinatorHome() {
           <h2 className="h3" style={{ fontSize: 17 }}>إغلاق الطلب</h2>
           <textarea className="textarea" value={note} onChange={(e) => setNote(e.target.value)} placeholder="ملاحظة داخلية (لا تُعرض للأطراف)" />
           <button className="btn" onClick={() => { coordination.close(closing, note || 'لم يتم النصيب'); setClosing(null); setNote(''); show('أُغلق الطلب'); }}>تأكيد الإغلاق</button>
+        </Sheet>)}
+      {restrict && (
+        <Sheet onClose={() => setRestrict(null)} title="تقييد عميل">
+          <h2 className="h3" style={{ fontSize: 17 }}>تقييد: {restrict.label}</h2>
+          <div className="banner warn"><Icon n="warn" s={18} />سيُمنع العميل من الدخول للتطبيق وتُغلق تنسيقاته الجارية، وتصل حالة التقييد وسببها لإدارة التطبيق.</div>
+          <Field label="سبب التقييد (إلزامي)"><textarea className="textarea" data-testid="restrict-reason" value={why} onChange={(e) => setWhy(e.target.value)} placeholder="مثال: عدم الجدية وعدم الرد على التنسيق" /></Field>
+          <button className="btn" data-testid="restrict-go" onClick={() => { const r = restrictions.restrict(restrict, why); if (!r.ok) return show(r.reason, true); show('تم التقييد وأُبلغت الإدارة'); setRestrict(null); }}>تأكيد التقييد</button>
+        </Sheet>)}
+      {startFor && (
+        <Sheet onClose={() => setStartFor(null)} title="بدء التنسيق">
+          <h2 className="h3" style={{ fontSize: 17 }}>بدء التنسيق: {startFor.label}</h2>
+          <Field label="اختاري من نسائك المضافات تحت اسمك">
+            <Select value={womanSel} onChange={setWomanSel} placeholder="اختر الراغبة" options={myWomen.map((w) => `${toArDigits(w.id)} · ${w.displayName || w.headline}`)} />
+          </Field>
+          <button className="btn" disabled={!womanSel} onClick={() => {
+            const id = Number(womanSel.split(' · ')[0].replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))));
+            const r = coordination.startForMan(startFor, id); if (!r.ok) return show(r.reason, true);
+            show('بدأ التنسيق وحُجز الرجل ١٠ أيام'); setStartFor(null); setTab('active');
+          }}>ابدأ التنسيق</button>
         </Sheet>)}
       {editing && <OfferForm offer={editing === 'new' ? undefined : editing} officeId={u.officeId!} city={u.city} onClose={() => setEditing(null)} />}
       {fv?.form && <Sheet onClose={() => setFormView(null)} title="نموذج بيانات الزواج"><FormView f={fv.form} /></Sheet>}
